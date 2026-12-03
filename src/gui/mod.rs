@@ -44,6 +44,7 @@ pub enum Control {
     Minimize,
     Maximize,
     Close,
+    Home,
     Open,
     Target(usize),
     Convert,
@@ -230,6 +231,18 @@ impl Application {
         });
     }
 
+    fn go_home(&mut self) {
+        self.generation += 1;
+        self.loaded = None;
+        self.project = None;
+        self.loading = None;
+        self.open_error = None;
+        self.outcome = None;
+        self.working = false;
+        self.changes_open = false;
+        self.page.reset();
+    }
+
     fn browse(&mut self) {
         let picked = rfd::FileDialog::new().add_filter("project or preset", &["flp", "fst", "zip"]).pick_file();
         if let Some(path) = picked {
@@ -278,8 +291,16 @@ impl Application {
         let ui = &mut self.ui;
         let s = ui.scale;
         let buttons = ui.window_buttons(frame, self.maximized, Control::Minimize, Control::Maximize, Control::Close);
-        let top = ui.text.top_for_middle(WINDOW_BUTTON_HEIGHT * s / 2.0, 14.0 * s, Weight::Bold);
-        ui.text.draw(frame, self.identity.name, 16.0 * s, top, 14.0 * s, Weight::Bold, accent(1.0), buttons - 32.0 * s, Align::Left);
+        let size = 16.0 * s;
+        let middle = WINDOW_BUTTON_HEIGHT * s / 2.0;
+        let top = ui.text.top_for_middle(middle, size, Weight::Bold);
+        let hovered = ui.hover_amount(Control::Home);
+        let name_w = ui.text.draw(frame, self.identity.name, 16.0 * s, top, size, Weight::Bold, accent(mix(0.88, 1.0, hovered)), buttons - 32.0 * s, Align::Left);
+        if hovered > 0.0 {
+            let line_y = (middle + size * 0.62).round();
+            canvas::fill_rect(frame, (16.0 * s).round(), line_y, name_w.round(), (1.5 * s).round().max(1.0), accent(hovered));
+        }
+        ui.push(Area::new(8.0 * s, 0.0, name_w + 16.0 * s, WINDOW_BUTTON_HEIGHT * s), Control::Home);
     }
 
     fn draw_home(&mut self, frame: &mut Pixmap) {
@@ -510,6 +531,7 @@ impl App for Application {
             Control::Minimize => shell.minimize(),
             Control::Maximize => shell.toggle_maximized(),
             Control::Close => shell.exit(),
+            Control::Home => self.go_home(),
             Control::Open => self.browse(),
             Control::Target(index) => self.target = index,
             Control::Convert => self.convert(),

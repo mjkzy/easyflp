@@ -1,3 +1,4 @@
 [submodule "mike-ui"]
 	path = mike-ui
 	url = https://github.com/maybachmethod2027/mike-ui
+	branch = develop
