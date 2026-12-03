@@ -15,7 +15,7 @@ download `easyflp-setup.exe` from the [Latest Belease](https://github.com/mjkzy/
 3. pick the target version (**v10**, **v20**, **v21**, **v24**) and click **convert**
 4. malicious .flp data will show a **clean** button to write a safe copy in the same version (conversion cleans it too)
 
-the converted file is written next to the input project as `<name>_easy.flp` (`<name>_easy24.flp`, `<name>_easy21.flp`, `<name>_easy10.flp` for the other targets). a `.fst` input keeps the `.fst` extension. for a `.zip` looped package, the output is `<name>_easy.zip` with the converted `.flp` and all other files unchanged.
+the converted file is written next to the input project as `<name>_easy.flp` (same for .flp/.zip)
 
 <p align="center">
   <img src=".github/gui.png" alt="the gui information viewer with a loaded project" width="80%">
@@ -25,11 +25,10 @@ the converted file is written next to the input project as `<name>_easy.flp` (`<
 
 1. install Rust from https://rustup.rs, then run `git submodule update --init` (the UI kit `mike-ui` is a submodule)
 2. run `build.bat` or `build_and_run.bat` on windows, `build.sh` or `build_and_run.sh` on linux, or `cargo build --release` on mac.
-3. for the installer, install [Inno Setup 6](https://jrsoftware.org/isdl.php) and run `build_installer.bat`. the output is `target/installer/easyflp-setup.exe`.
 
 ## cli
 
-`easyflp.exe` is the app. `easyflp-cli.exe` is the command line tool, for terminals and scripts. the installer includes it and can add it to PATH. usage:
+`easyflp-cli.exe` is the command line tool easyFLP GUI wraps. the installer includes it and can add it to PATH. usage:
 
 ```
 easyflp-cli info <file.flp|file.fst|file.zip>     print project information
@@ -48,8 +47,6 @@ easyflp-cli gui [file]                            launch the graphical app (easy
 ## how it works
 
 the converter rewrites the event stream to the byte-verified *20.0.5* profile. it runs in two stages: the *20.8* transform first, then the *20.8* to *20.0.5* post-pass. it does not touch note data, plugin states, or sample references. see [FORMAT.md](FORMAT.md) for the full transform tables and their research.
-
-v20 writes `20.0.5`. v24 and v21 write `24.2.2` and `21.2.3` from a newer save, and drop mixer plugins the target does not ship (not load-tested yet). v10 writes `10.0.9` and is experimental: inserts above 99, effect slots 9 and 10, send levels, clip fades and newer plugin states do not convert.
 
 tldr:
 - rewrites the version to `20.0.5.681` specifically
