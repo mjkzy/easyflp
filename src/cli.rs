@@ -20,6 +20,7 @@ fn main() {
             let path = args.iter().skip(1).find(|a| !a.starts_with("--")).map(PathBuf::from);
             cmd_convert(path, target)
         }
+        Some("clean") => cmd_convert(args.get(1).map(PathBuf::from), ops::Target::Clean),
         Some("gui") => cmd_gui(args.get(1)),
         Some(p) if PathBuf::from(p).exists() => cmd_gui(args.first()),
         _ => {
@@ -39,6 +40,7 @@ fn usage() {
     eprintln!("  easyflp-cli convert --fl24 <file>                 write <name>_easy24 (v24.2.2) from a v25/v26 save");
     eprintln!("  easyflp-cli convert --fl21 <file>                 write <name>_easy21 (v21.2.3) from a v24/v25/v26 save");
     eprintln!("  easyflp-cli convert --fl10 <file>                 write <name>_easy10 (v10.0.9) — experimental");
+    eprintln!("  easyflp-cli clean <file>                          write <name>_clean with hostile bitmaps neutralized");
     eprintln!("  easyflp-cli gui [file]                            launch the graphical app (easyflp)");
 }
 
@@ -162,7 +164,7 @@ fn cmd_info(path: Option<PathBuf>) -> i32 {
         }
     }
     if l.hostile_bitmaps > 0 {
-        println!("! {}, conversion clears the count", ops::hostile_bitmap_text(l.hostile_bitmaps));
+        println!("! {}, run clean or convert to neutralize", ops::hostile_bitmap_text(l.hostile_bitmaps));
     }
     if !l.roundtrip_ok {
         println!("roundtrip  FAILED - conversion is disabled for this file");

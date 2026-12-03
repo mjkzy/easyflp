@@ -33,6 +33,7 @@ target/release/easyflp-cli convert <file>        # writes <name>_easy.flp (v20.0
 target/release/easyflp-cli convert --fl24 <file> # writes <name>_easy24.flp (v24.2.2), from a 25+ save
 target/release/easyflp-cli convert --fl21 <file> # writes <name>_easy21.flp (v21.2.3), from a 24+ save
 target/release/easyflp-cli convert --fl10 <file> # writes <name>_easy10.flp (v10.0.9)
+target/release/easyflp-cli clean <file>          # writes <name>_clean.flp, same version, hostile bitmaps neutralized
 ```
 
 `info` prints `roundtrip  FAILED` when the parser cannot reproduce the input byte-exact. `convert` refuses that file.
@@ -183,9 +184,10 @@ The rules that are most easy to forget:
 ### UI record
 
 - **The UI harness**: none yet. Until one exists, check UI changes with `build_and_run.bat` and a screenshot of the real window.
-- **Standards this app settled on**: colour constants at the top of `src/gui/app.rs` (`BG`, `PANEL`, `PANEL_LIT`, `ACCENT`, `VIOLET`, `BTN`, `TEXT`, `DIM`, `WHITE`, `OK`, `ERR`). Target buttons: "convert to v20 project" in the accent, then "to v24", "to v21", "to v10" in `TEXT`; only v10 keeps a tooltip (`FL10_HINT`, what the profile loses). No "open it in FL ..." line after a conversion. Hover tween `HOVER_ANIM_SECS` = 0.18 s, mixed with `mix()`. Window 1020x680 by default, 720x480 minimum (`src/gui/main.rs`). All UI text is lowercase, a deliberate theme. Counts take the singular for 1 (`plural()`). Both info grids use `min_col_width(132.0)`, so their value columns align. Separators are parentheses, never dashes.
-- **The user's directions**: the `ui-harness` skill governs all UI work (November 2026). The v10 button says "to v10", and the "open it in FL ... and check ..." lines are removed (the user's call, November 2026). Keep the all-lowercase theme over the skill's sentence case; singular counts and no dash separators (the user's call, November 2026; sentence case was tried and reverted).
-- **Harness gaps**: no preview harness, no fake state, and no screenshot script. The conversion modal and the warning lines were not shot after the separator and count change.
+- **Standards this app settled on**: colour constants at the top of `src/gui/app.rs` (`BG`, `PANEL`, `PANEL_LIT`, `ACCENT`, `VIOLET`, `BTN`, `TEXT`, `DIM`, `WHITE`, `OK`, `ERR`). Target buttons: "to v20" in the accent, then "to v24", "to v21", "to v10" in `TEXT`; only v10 keeps a tooltip (`FL10_HINT`, what the profile loses). No "open it in FL ..." line after a conversion. Hover tween `HOVER_ANIM_SECS` = 0.18 s, mixed with `mix()`. Window 1020x680 by default, 720x480 minimum (`src/gui/main.rs`). All UI text is lowercase, a deliberate theme. Counts take the singular for 1 (`plural()`). Both info grids use `min_col_width(132.0)`, so their value columns align. Separators are parentheses, never dashes.
+- **Hostile bitmap alert**: when `LoadedProject::hostile_bitmaps > 0`, the info view opens with one `ERR` line ("1 hostile bitmap (FL 12.5 to 26.1 palette overflow)") and a "clean file" button (`BTN` fill, `WHITE` text, like the modal's OK). The button runs `Target::Clean`; the modal title is "file cleaned".
+- **The user's directions**: the `ui-harness` skill governs all UI work (November 2026). The v10 button says "to v10", and the "open it in FL ... and check ..." lines are removed (the user's call, November 2026). Keep the all-lowercase theme over the skill's sentence case; singular counts and no dash separators (the user's call, November 2026; sentence case was tried and reverted). The v20 button says "to v20", like its siblings, and a hostile bitmap is detected on load with a "clean file" action (the user's call, December 2026).
+- **Harness gaps**: no preview harness, no fake state, and no screenshot script. A screen capture of the real window works only while it is in front; PrintWindow returns black for the egui window. The "file cleaned" modal was not shot. The conversion modal and the warning lines were not shot after the separator and count change.
 
 ## Pitfalls that cost past sessions
 

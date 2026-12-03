@@ -163,7 +163,7 @@ impl App {
                     if ui
                         .add_enabled(
                             convertible(ops::Target::Fl20),
-                            egui::Button::new(RichText::new("convert to v20 project").color(ACCENT))
+                            egui::Button::new(RichText::new("to v20").color(ACCENT))
                                 .fill(BTN),
                         )
                         .clicked()
@@ -231,6 +231,7 @@ impl App {
         }
         let out = self.done.as_ref().map(|d| d.out.clone());
         let warnings = self.done.as_ref().map(|d| d.warnings.len()).unwrap_or(0);
+        let cleaned = self.done.as_ref().is_some_and(|d| d.target == ops::Target::Clean);
         let error = self.error.clone();
         let mut close = false;
         let modal = egui::Modal::new(egui::Id::new("convert_result"))
@@ -239,7 +240,12 @@ impl App {
                 ui.set_max_width(560.0);
                 match (&out, &error) {
                     (Some(out), _) => {
-                        ui.label(RichText::new("conversion complete").color(OK).strong().size(16.0));
+                        ui.label(
+                            RichText::new(if cleaned { "file cleaned" } else { "conversion complete" })
+                                .color(OK)
+                                .strong()
+                                .size(16.0),
+                        );
                         ui.add_space(10.0);
                         ui.label(RichText::new(format!("wrote {}", out.display())).color(WHITE).monospace());
                         if warnings > 0 {
@@ -264,7 +270,7 @@ impl App {
                         });
                     }
                     (None, Some(err)) => {
-                        ui.label(RichText::new("conversion failed").color(ERR).strong().size(16.0));
+                        ui.label(RichText::new("failed").color(ERR).strong().size(16.0));
                         ui.add_space(10.0);
                         ui.label(RichText::new(err).color(WHITE));
                         ui.add_space(16.0);
@@ -328,11 +334,31 @@ impl App {
 
     fn draw_info(&mut self, ui: &mut egui::Ui) {
         let Some(l) = &self.loaded else { return };
+        let mut clean = false;
 
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.style_mut().interaction.selectable_labels = true;
+                if l.hostile_bitmaps > 0 {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} (FL 12.5 to 26.1 palette overflow)",
+                                plural(l.hostile_bitmaps as u64, "hostile bitmap", "hostile bitmaps")
+                            ))
+                            .color(ERR),
+                        );
+                        ui.add_space(8.0);
+                        if ui
+                            .add(egui::Button::new(RichText::new("clean file").color(WHITE)).fill(BTN))
+                            .clicked()
+                        {
+                            clean = true;
+                        }
+                    });
+                    ui.add_space(12.0);
+                }
                 ui.label(RichText::new("project").color(ACCENT).strong());
                 ui.add_space(4.0);
                 egui::Grid::new("project").num_columns(2).spacing([28.0, 5.0]).min_col_width(132.0).show(ui, |ui| {
@@ -488,7 +514,7 @@ impl App {
                 }
 
                 if let Some(done) = &self.done {
-                    section(ui, "conversion");
+                    section(ui, if done.target == ops::Target::Clean { "clean" } else { "conversion" });
                     ui.label(
                         RichText::new(format!("wrote {}", done.out.display()))
                             .color(OK)
@@ -507,6 +533,9 @@ impl App {
                 }
                 ui.add_space(16.0);
             });
+        if clean {
+            self.run_convert(ops::Target::Clean);
+        }
     }
 }
 

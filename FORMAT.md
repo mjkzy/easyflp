@@ -335,7 +335,8 @@ BeepMap reaches this reader through the BMP in its `0xD5` state. The image start
 Rule, in `src/bitmap.rs`: in every blob event, find `BM` followed by a DIB header whose size is 40, 52, 56, 108 or 124. If the u32 at DIB offset 32 (`biClrUsed`) is `0x80000000` or more, write 0. A `.zip` input gets the same rewrite in every other entry, and a `.dib` entry is also checked as a headerless DIB at offset 0. 0 is the default value: FL uses `1 << biBitCount` entries for 8 bits or fewer, else no palette. A legal bitmap never sets bit 31, so the rule changes no real save.
 
 - Evidence: the write-up PoC `calc.flp` (claims 12.5.0.59, one BeepMap channel). Its `0xD5` is 27722 bytes, state version 0, `BM` at offset `0x44`, `biBitCount` 32, `biClrUsed` `0x800001DE`. After conversion, every target output holds `biClrUsed` 0 and the other bytes unchanged.
-- The rewrite runs on the output only, after the target transform, and adds one warning with the count. `info` reports the count on the input.
+- The rewrite runs on the output only, after the target transform, and adds one warning with the count. `info` and the GUI report the count on load, zip entries included.
+- `Target::Clean` (`easyflp-cli clean`, the GUI "clean file" button) applies the same rewrite to the raw input bytes and writes `<name>_clean` in the same version. It needs no roundtrip, because it changes 4 bytes in place and no length.
 - This is the one rewrite inside a native plugin state that rests on a security reason, not on a version diff.
 - A BITMAPCOREHEADER (size 12) has no `biClrUsed` and is not affected. A header that ends past its blob is not rewritten.
 

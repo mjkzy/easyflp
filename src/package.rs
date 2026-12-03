@@ -67,3 +67,20 @@ pub fn write_zip_with_flp(
     writer.finish().map_err(|e| e.to_string())?;
     Ok(neutralized)
 }
+
+pub fn count_hostile_entries(path: &Path, flp_name: &str) -> Result<usize, String> {
+    let mut archive =
+        ZipArchive::new(File::open(path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let mut total = 0;
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        let name = entry.name().to_string();
+        if name == flp_name {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        total += bitmap::hostile_offsets(&bytes, name.to_ascii_lowercase().ends_with(".dib")).len();
+    }
+    Ok(total)
+}
