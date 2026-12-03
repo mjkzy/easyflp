@@ -326,6 +326,19 @@ The `0xE9` lane field is `laneCount - 1 - lane`. The lane count is 500 from *20*
 
 The program's loaders select nothing from the claimed `0xC7` version. *24* rejects 66-byte lane records in a file that claims *21*, and accepts 70-byte lanes in the same file. A converter must rewrite structures, not headers.
 
+## Hostile bitmaps (BMP palette overflow)
+
+FL 12.5.0.59 to 26.1.7.5654 read a DIB palette with a signed cap. A `biClrUsed` with bit 31 set skips the 256-entry cap. The reader then copies `(biClrUsed * 4) mod 2^32` bytes into a 1 KiB stack buffer. FL 26.2 fixed the compare (`jle` to `jbe`) and zero-extends the length. Source: https://zll.la/posts/fl-rce/ (the write-up credits easyflp research).
+
+BeepMap reaches this reader through the BMP in its `0xD5` state. The image starts at state offset `0x44` (state version 0) or `0x1B0` (state version 1), with a u32 image length before it. Harmor reaches the same reader through its image-to-sound feature. Every output version of easyflp is affected, so the converter must not carry the field through.
+
+Rule, in `src/bitmap.rs`: in every blob event, find `BM` followed by a DIB header whose size is 40, 52, 56, 108 or 124. If the u32 at DIB offset 32 (`biClrUsed`) is `0x80000000` or more, write 0. A `.zip` input gets the same rewrite in every other entry, and a `.dib` entry is also checked as a headerless DIB at offset 0. 0 is the default value: FL uses `1 << biBitCount` entries for 8 bits or fewer, else no palette. A legal bitmap never sets bit 31, so the rule changes no real save.
+
+- Evidence: the write-up PoC `calc.flp` (claims 12.5.0.59, one BeepMap channel). Its `0xD5` is 27722 bytes, state version 0, `BM` at offset `0x44`, `biBitCount` 32, `biClrUsed` `0x800001DE`. After conversion, every target output holds `biClrUsed` 0 and the other bytes unchanged.
+- The rewrite runs on the output only, after the target transform, and adds one warning with the count. `info` reports the count on the input.
+- This is the one rewrite inside a native plugin state that rests on a security reason, not on a version diff.
+- A BITMAPCOREHEADER (size 12) has no `biClrUsed` and is not affected. A header that ends past its blob is not rewritten.
+
 ## Safety gates
 
 - The parser must reproduce the input byte-exact (`serialize(parse(x)) == x`) before the convert button enables. This proves no event was misread.

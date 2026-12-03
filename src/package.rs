@@ -5,6 +5,8 @@ use std::path::Path;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
+use crate::bitmap;
+
 pub fn read_flp_from_zip(path: &Path) -> Result<(String, Vec<u8>), String> {
     let file = File::open(path).map_err(|e| e.to_string())?;
     let mut archive = ZipArchive::new(file).map_err(|e| e.to_string())?;
@@ -31,22 +33,37 @@ pub fn write_zip_with_flp(
     flp_name: &str,
     flp_bytes: &[u8],
     out: &Path,
-) -> Result<(), String> {
+) -> Result<usize, String> {
     let mut archive =
         ZipArchive::new(File::open(src).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     let mut writer = ZipWriter::new(File::create(out).map_err(|e| e.to_string())?);
 
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let mut neutralized = 0;
     for i in 0..archive.len() {
-        let entry = archive.by_index_raw(i).map_err(|e| e.to_string())?;
-        if entry.name() == flp_name {
+        let name = archive.by_index_raw(i).map_err(|e| e.to_string())?.name().to_string();
+        if name == flp_name {
             continue;
         }
-        writer.raw_copy_file(entry).map_err(|e| e.to_string())?;
+        let mut bytes = Vec::new();
+        archive
+            .by_index(i)
+            .map_err(|e| e.to_string())?
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        let fixed = bitmap::neutralize_bytes(&mut bytes, name.to_ascii_lowercase().ends_with(".dib"));
+        if fixed == 0 {
+            let entry = archive.by_index_raw(i).map_err(|e| e.to_string())?;
+            writer.raw_copy_file(entry).map_err(|e| e.to_string())?;
+        } else {
+            neutralized += fixed;
+            writer.start_file(name.as_str(), options).map_err(|e| e.to_string())?;
+            writer.write_all(&bytes).map_err(|e| e.to_string())?;
+        }
     }
 
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     writer.start_file(flp_name, options).map_err(|e| e.to_string())?;
     writer.write_all(flp_bytes).map_err(|e| e.to_string())?;
     writer.finish().map_err(|e| e.to_string())?;
-    Ok(())
+    Ok(neutralized)
 }

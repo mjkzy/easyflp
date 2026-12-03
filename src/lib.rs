@@ -1,3 +1,4 @@
+pub mod bitmap;
 pub mod convert;
 pub mod convert10;
 pub mod convert200;

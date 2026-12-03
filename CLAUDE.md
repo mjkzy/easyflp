@@ -18,7 +18,7 @@ Cargo lives at `%USERPROFILE%\.cargo\bin`. The `.bat` and `.sh` scripts add it t
 
 ```bash
 cargo build --release          # both binaries: target/release/easyflp(.exe) (GUI), easyflp-cli(.exe)
-cargo test                     # 35 unit tests in src/convert.rs and src/convert24.rs, about 20 s cold
+cargo test                     # 39 unit tests in src/convert.rs, src/convert24.rs and src/bitmap.rs, about 20 s cold
 cargo test reconciles_wide     # one test by name substring
 cargo test convert::tests::    # the whole module
 build_and_run.bat              # kill the running GUI, build release, relaunch GUI (Windows)
@@ -68,7 +68,8 @@ parse -> roundtrip gate -> convert::retarget(src, &FL24 | &FL21) -> convert24 po
 - `src/ops.rs` is the single load/convert/write implementation. `src/cli.rs` and `src/gui/app.rs` are thin callers. Never put conversion logic in either.
 - `src/wrapper.rs` parses the Fruity Wrapper `0xD5` state (`u32 version`, then `(u32 id, u64 len, payload)` chunks). Both profiles use it.
 - `src/info.rs` extracts the viewer summary and owns `clip_record_size`, which infers the `0xE9` record width (32/60/80/88) from the claimed major version and the blob length.
-- `src/package.rs` carries a `.zip` through with only the `.flp` entry replaced.
+- `src/package.rs` carries a `.zip` through with only the `.flp` entry replaced. An entry that holds a hostile bitmap is rewritten; every other entry is copied raw.
+- `src/bitmap.rs` finds and neutralizes BMP headers with a negative palette count. `ops::convert_and_write` runs it on every output.
 
 ### Gate lists, delete sets, and where they live
 
@@ -88,6 +89,7 @@ Extend a delete set only with byte-level evidence from a real save. `0xD8` was o
 - Conversion runs only when `serialize(parse(x)) == x`.
 - The claimed `0xC7` version is not the gate. FL's loaders demand version-correct structures. Rewrite structures, never only headers.
 - Plugin state (`0xD5`) is plugin-format dependent, not version dependent. Pass it through byte-exact. The only exceptions are the host fields of "Fruity Wrapper" and the specific native states that `FORMAT.md` lists with evidence. A native plugin's leading `u32` is its own data, not a version. Clamping it corrupts the plugin and FL 20.8 stops loading.
+- Every output passes through `bitmap::neutralize` (`src/bitmap.rs`). A BMP with `biClrUsed >= 0x80000000` in any blob is the FL 12.5 to 26.1 palette overflow (remote code execution, fixed in FL 26.2). Its count is set to 0. Do not remove this pass, and do not move it before the target transform. See "Hostile bitmaps" in `FORMAT.md`.
 - Fruity Parametric EQ 2 has crashed users before. Its 20.0.5 form is exactly the one in `FORMAT.md`.
 
 ## Reverse-engineering workflow

@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use crate::{convert10, convert200, convert24, flp, info, package};
+use crate::{bitmap, convert10, convert200, convert24, flp, info, package};
 
 pub struct LoadedProject {
     pub path: PathBuf,
@@ -9,6 +9,7 @@ pub struct LoadedProject {
     pub flp: flp::Flp,
     pub info: info::ProjectInfo,
     pub roundtrip_ok: bool,
+    pub hostile_bitmaps: usize,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -70,6 +71,7 @@ pub fn load(path: &Path) -> Result<LoadedProject, String> {
     let parsed = flp::parse(&bytes)?;
     let roundtrip_ok = flp::serialize(&parsed) == bytes;
     let project_info = info::extract(&parsed);
+    let hostile_bitmaps = bitmap::count(&parsed);
     Ok(LoadedProject {
         path: path.to_path_buf(),
         zip_entry,
@@ -77,6 +79,7 @@ pub fn load(path: &Path) -> Result<LoadedProject, String> {
         flp: parsed,
         info: project_info,
         roundtrip_ok,
+        hostile_bitmaps,
     })
 }
 
@@ -84,12 +87,13 @@ pub fn convert_and_write(l: &LoadedProject, target: Target) -> Result<ConvertDon
     if !l.roundtrip_ok {
         return Err("parser cannot reproduce this file byte-exact — conversion disabled for safety".into());
     }
-    let outcome = match target {
+    let mut outcome = match target {
         Target::Fl20 => convert200::to_fl200(&l.flp)?,
         Target::Fl21 => convert24::to_fl21(&l.flp)?,
         Target::Fl24 => convert24::to_fl24(&l.flp)?,
         Target::Fl10 => convert10::to_fl10(&l.flp)?,
     };
+    let mut neutralized = bitmap::neutralize(&mut outcome.flp);
     let bytes = flp::serialize(&outcome.flp);
     let stem = l
         .path
@@ -108,9 +112,19 @@ pub fn convert_and_write(l: &LoadedProject, target: Target) -> Result<ConvertDon
     let out = l.path.with_file_name(format!("{stem}{}.{ext}", target.suffix()));
 
     if let Some(entry) = &l.zip_entry {
-        package::write_zip_with_flp(&l.path, entry, &bytes, &out)?;
+        neutralized += package::write_zip_with_flp(&l.path, entry, &bytes, &out)?;
     } else {
         std::fs::write(&out, &bytes).map_err(|e| e.to_string())?;
     }
+    if neutralized > 0 {
+        outcome.warnings.push(format!("{} neutralized", hostile_bitmap_text(neutralized)));
+    }
     Ok(ConvertDone { target, out, notes: outcome.notes, warnings: outcome.warnings })
+}
+
+pub fn hostile_bitmap_text(n: usize) -> String {
+    format!(
+        "{n} bitmap{} with a negative palette count (the FL 12.5 to 26.1 palette overflow)",
+        convert200::plural(n)
+    )
 }

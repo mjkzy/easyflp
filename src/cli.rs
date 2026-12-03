@@ -161,6 +161,9 @@ fn cmd_info(path: Option<PathBuf>) -> i32 {
             println!("  insert {:>3}  slot {}  {}", e.insert, e.slot, e.name);
         }
     }
+    if l.hostile_bitmaps > 0 {
+        println!("! {}, conversion clears the count", ops::hostile_bitmap_text(l.hostile_bitmaps));
+    }
     if !l.roundtrip_ok {
         println!("roundtrip  FAILED - conversion is disabled for this file");
     }
