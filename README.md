@@ -63,3 +63,15 @@ the v10 profile runs the *20.8* transform first, then rewrites the stream into t
 the best way is to differentiate two `.flp` files by first creating one in version *20.0.5* of the program or earlier, and then opening that **same project** in version *25* or newer of the program (or your version of choice). doing this and saving both projects as `.flp` will allow you to do research of both files. 
 
 if you are using AI to assist you, or a AI agent doing this yourself, read the **AGENTS.md** file on how to contribute to the reverse engineering more in depth with context. opcodes may need more research in the future in order to show more information or convert stuff properly backwards if you see any bugs/problems.
+
+## disclaimer
+
+easyFLP is an independent project. It is not affiliated with, associated with, authorized by, endorsed by, or in any way officially connected with Image-Line Software NV or any of its subsidiaries, affiliates, or products. All names, marks, and logos are trademarks or registered trademarks of their respective owners. Such names are used herein solely to identify file format compatibility, and such use does not imply any affiliation or endorsement.
+
+easyFLP is **not a modification** and shall not be construed as one. It does not alter, patch, inject into, or otherwise interfere with any software. easyFLP is a standalone application that operates independently and acts solely on project files that the user supplies.
+
+easyFLP is provided "as is" and "as available", without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose, and non-infringement. The file format support of easyFLP is derived from independent reverse engineering and not from any official specification. No representation is made that any converted file will load, function, or retain its content as intended.
+
+To the maximum extent permitted by applicable law, in no event shall the authors, contributors, or copyright holders of easyFLP be liable for any claim, damages, or other liability, whether in an action of contract, tort, or otherwise, arising from, out of, or in connection with easyFLP or the use of or other dealings in easyFLP. This includes, without limitation, any loss of data, loss of work, corruption of project files, or any direct, indirect, incidental, special, consequential, or exemplary damages. The user assumes all risk associated with the use of easyFLP and is solely responsible for maintaining backups of all project files.
+
+easyFLP addresses security where security is applicable. Files written by easyFLP are examined for known security issues, and any such issues identified are remediated and sanitized. These measures apply only to issues known at the time of release and do not constitute a guarantee that any file is safe or free of malicious content. The user remains solely responsible for verifying the origin and trustworthiness of any project file before opening it.
