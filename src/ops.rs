@@ -95,7 +95,7 @@ pub fn convert_and_write(l: &LoadedProject, target: Target) -> Result<ConvertDon
         return clean_and_write(l);
     }
     if !l.roundtrip_ok {
-        return Err("parser cannot reproduce this file byte-exact — conversion disabled for safety".into());
+        return Err("file not read byte-exact, conversion off".into());
     }
     let mut outcome = match target {
         Target::Fl20 => convert200::to_fl200(&l.flp)?,

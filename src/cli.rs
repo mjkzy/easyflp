@@ -39,7 +39,7 @@ fn usage() {
     eprintln!("  easyflp-cli convert <file.flp|file.fst|file.zip>  write <name>_easy (v20.0.5) next to the input");
     eprintln!("  easyflp-cli convert --fl24 <file>                 write <name>_easy24 (v24.2.2) from a v25/v26 save");
     eprintln!("  easyflp-cli convert --fl21 <file>                 write <name>_easy21 (v21.2.3) from a v24/v25/v26 save");
-    eprintln!("  easyflp-cli convert --fl10 <file>                 write <name>_easy10 (v10.0.9) — experimental");
+    eprintln!("  easyflp-cli convert --fl10 <file>                 write <name>_easy10 (v10.0.9), experimental");
     eprintln!("  easyflp-cli clean <file>                          write <name>_clean with hostile bitmaps neutralized");
     eprintln!("  easyflp-cli gui [file]                            launch the graphical app (easyflp)");
 }

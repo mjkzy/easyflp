@@ -1,6 +1,6 @@
 # What this is
 
-a Rust cross-platform tool (Windows-first) that views `.flp` project information and backports v21/24/25/26 projects to 20.0.5's format, and newer projects to 24.2 or 21.2. The 20.8 transform is the intermediate stage; the 20.0.5 post-pass and the v10 profile both layer on it. The GUI `easyflp.exe` (eframe/egui) is the main app. The CLI `easyflp-cli.exe` is a thin wrapper over the same library crate. `FORMAT.md` is the format knowledge — read it before touching `convert.rs`.
+a Rust cross-platform tool (Windows-first) that views `.flp` project information and backports v21/24/25/26 projects to 20.0.5's format, and newer projects to 24.2 or 21.2. The 20.8 transform is the intermediate stage; the 20.0.5 post-pass and the v10 profile both layer on it. The GUI `easyflp.exe` (mike-ui) is the main app. The CLI `easyflp-cli.exe` is a thin wrapper over the same library crate. `FORMAT.md` is the format knowledge — read it before touching `convert.rs`.
 
 ## Build / run / verify
 
@@ -25,8 +25,9 @@ Cargo lives at `%USERPROFILE%\.cargo\bin`; the .bat scripts add it to PATH.
 - `src/bitmap.rs` — finds BMP headers with a negative palette count (the FL 12.5 to 26.1 palette overflow) and sets the count to 0.
 - `src/ops.rs` — shared load / convert / write operations; the single implementation both binaries call.
 - `src/cli.rs` — the `easyflp-cli` binary: `info`, `convert`, `gui` subcommands.
-- `src/gui/main.rs` — the `easyflp` binary (the GUI app) entry point.
-- `src/gui/app.rs` — the egui UI (drop zone, info panels, convert button).
+- `src/main.rs` — the `easyflp` binary (the GUI app) entry point.
+- `src/gui/mod.rs` — the mike-ui interface (open screen, target picker, convert, project facts).
+- `mike-ui/` — the UI kit, a git submodule. Run `git submodule update --init` after a clone.
 - `installer/easyflp.iss` — the Inno Setup 6 script for `easyflp-setup.exe`. It reads the version from `Cargo.toml`.
 
 ## Invariants

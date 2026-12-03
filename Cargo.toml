@@ -1,6 +1,6 @@
 [package]
 name = "easyflp"
-version = "0.3.0"
+version = "1.0.0"
 edition = "2021"
 
 [lib]
@@ -8,16 +8,14 @@ name = "easyflp"
 path = "src/lib.rs"
 
 [[bin]]
-name = "easyflp"
-path = "src/gui/main.rs"
-
-[[bin]]
 name = "easyflp-cli"
 path = "src/cli.rs"
 
 [dependencies]
-eframe = "0.31"
+mike_ui = { path = "mike-ui" }
 rfd = "0.15"
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
+winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [profile.release]

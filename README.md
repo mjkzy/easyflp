@@ -2,19 +2,18 @@
 
 a `.flp` viewer & backport utility for 🥭 version `20.0.5` *(2018)*
 
-this is a **work in progress** project, and may have bugs.
+this is a **work in progress** project and may have bugs. if you have any problems, feel free to open a issue with your .flp/.zip attached to help me debug it ^_^
 
 ## install
 
-download `easyflp-setup.exe` from the [latest release](https://github.com/mjkzy/easyflp/releases/tag/latest) and run it. easyflp then opens from the start menu. no admin rights needed.
+download `easyflp-setup.exe` from the [Latest Belease](https://github.com/mjkzy/easyflp/releases/tag/latest). run it, and easyflp will be openable from the start menu.
 
 ## how to use
 
-1. open easyflp from the start menu (or run `build_and_run.bat` to build, kill the previous process, and run)
-2. drop a `.flp`, a `.fst` preset (mixer, channel or plugin state) or a `.zip` containing a FLP file onto the box, or click it to open file explorer
-3. if you want to convert the project to version `20.0.5`, click the **convert to v20 project** button
-4. the **to v24** and **to v21** buttons write a `24.2.2` or `21.2.3` project from a newer save. plugins that the target version does not ship are dropped from the mixer with a warning. these two targets are not load-tested yet
-5. the **⚠ convert to v10 project** button writes a `10.0.9` project instead. the inserts above 99, effect slots 9-10, send levels, clip fades and plugin states do not convert well
+1. open easyflp from the start menu
+2. drop a `.flp`, `.fst` preset or a `.zip` project onto the window
+3. pick the target version (**v10**, **v20**, **v21**, **v24**) and click **convert**
+4. malicious .flp data will show a **clean** button to write a safe copy in the same version (conversion cleans it too)
 
 the converted file is written next to the input project as `<name>_easy.flp` (`<name>_easy24.flp`, `<name>_easy21.flp`, `<name>_easy10.flp` for the other targets). a `.fst` input keeps the `.fst` extension. for a `.zip` looped package, the output is `<name>_easy.zip` with the converted `.flp` and all other files unchanged.
 
@@ -24,7 +23,7 @@ the converted file is written next to the input project as `<name>_easy.flp` (`<
 
 ## build
 
-1. install Rust from https://rustup.rs
+1. install Rust from https://rustup.rs, then run `git submodule update --init` (the UI kit `mike-ui` is a submodule)
 2. run `build.bat` or `build_and_run.bat` on windows, `build.sh` or `build_and_run.sh` on linux, or `cargo build --release` on mac.
 3. for the installer, install [Inno Setup 6](https://jrsoftware.org/isdl.php) and run `build_installer.bat`. the output is `target/installer/easyflp-setup.exe`.
 
@@ -37,7 +36,8 @@ easyflp-cli info <file.flp|file.fst|file.zip>     print project information
 easyflp-cli convert <file.flp|file.fst|file.zip>  write <name>_easy (v20.0.5) next to the input
 easyflp-cli convert --fl24 <file>                 write <name>_easy24 (v24.2.2) from a v25/v26 save
 easyflp-cli convert --fl21 <file>                 write <name>_easy21 (v21.2.3) from a v24/v25/v26 save
-easyflp-cli convert --fl10 <file>                 write <name>_easy10 (v10.0.9) — experimental
+easyflp-cli convert --fl10 <file>                 write <name>_easy10 (v10.0.9), experimental
+easyflp-cli clean <file>                          write <name>_clean with hostile bitmaps removed
 easyflp-cli gui [file]                            launch the graphical app (easyflp)
 ```
 
@@ -48,6 +48,8 @@ easyflp-cli gui [file]                            launch the graphical app (easy
 ## how it works
 
 the converter rewrites the event stream to the byte-verified *20.0.5* profile. it runs in two stages: the *20.8* transform first, then the *20.8* to *20.0.5* post-pass. it does not touch note data, plugin states, or sample references. see [FORMAT.md](FORMAT.md) for the full transform tables and their research.
+
+v20 writes `20.0.5`. v24 and v21 write `24.2.2` and `21.2.3` from a newer save, and drop mixer plugins the target does not ship (not load-tested yet). v10 writes `10.0.9` and is experimental: inserts above 99, effect slots 9 and 10, send levels, clip fades and newer plugin states do not convert.
 
 tldr:
 - rewrites the version to `20.0.5.681` specifically

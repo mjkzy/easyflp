@@ -66,10 +66,11 @@ parse -> roundtrip gate -> convert::retarget(src, &FL24 | &FL21) -> convert24 po
 
 - `to_fl208` is the heart. It deletes the post-20 opcode set, rewrites routing, clips, lanes, `0xE1` mixer tables, sampler stretch time, and emulates clip fades as volume automation. A source already at major 20 skips it.
 - `to_fl200` and `to_fl10` are the public entries. Each returns `Outcome { flp, notes, warnings }`. Notes count what changed. Warnings name what could not be converted. Unknown events that survive are warned about, never deleted.
-- `src/ops.rs` is the single load/convert/write implementation. `src/cli.rs` and `src/gui/app.rs` are thin callers. Never put conversion logic in either.
+- `src/ops.rs` is the single load/convert/write implementation. `src/cli.rs` and `src/gui/mod.rs` are thin callers. Never put conversion logic in either.
 - `src/wrapper.rs` parses the Fruity Wrapper `0xD5` state (`u32 version`, then `(u32 id, u64 len, payload)` chunks). Both profiles use it.
 - `src/info.rs` extracts the viewer summary and owns `clip_record_size`, which infers the `0xE9` record width (32/60/80/88) from the claimed major version and the blob length.
 - `src/package.rs` carries a `.zip` through with only the `.flp` entry replaced. An entry that holds a hostile bitmap is rewritten; every other entry is copied raw.
+- `src/main.rs` starts the GUI (`gui::run`). `src/gui/mod.rs` is the whole mike-ui interface.
 - `src/bitmap.rs` finds and neutralizes BMP headers with a negative palette count. `ops::convert_and_write` runs it on every output.
 
 ### Gate lists, delete sets, and where they live
@@ -183,11 +184,27 @@ The rules that are most easy to forget:
 
 ### UI record
 
-- **The UI harness**: none yet. Until one exists, check UI changes with `build_and_run.bat` and a screenshot of the real window.
-- **Standards this app settled on**: colour constants at the top of `src/gui/app.rs` (`BG`, `PANEL`, `PANEL_LIT`, `ACCENT`, `VIOLET`, `BTN`, `TEXT`, `DIM`, `WHITE`, `OK`, `ERR`). Target buttons: "to v20" in the accent, then "to v24", "to v21", "to v10" in `TEXT`; only v10 keeps a tooltip (`FL10_HINT`, what the profile loses). No "open it in FL ..." line after a conversion. Hover tween `HOVER_ANIM_SECS` = 0.18 s, mixed with `mix()`. Window 1020x680 by default, 720x480 minimum (`src/gui/main.rs`). All UI text is lowercase, a deliberate theme. Counts take the singular for 1 (`plural()`). Both info grids use `min_col_width(132.0)`, so their value columns align. Separators are parentheses, never dashes.
-- **Hostile bitmap alert**: when `LoadedProject::hostile_bitmaps > 0`, the info view opens with one `ERR` line ("1 hostile bitmap (FL 12.5 to 26.1 palette overflow)") and a "clean file" button (`BTN` fill, `WHITE` text, like the modal's OK). The button runs `Target::Clean`; the modal title is "file cleaned".
-- **The user's directions**: the `ui-harness` skill governs all UI work (November 2026). The v10 button says "to v10", and the "open it in FL ... and check ..." lines are removed (the user's call, November 2026). Keep the all-lowercase theme over the skill's sentence case; singular counts and no dash separators (the user's call, November 2026; sentence case was tried and reverted). The v20 button says "to v20", like its siblings, and a hostile bitmap is detected on load with a "clean file" action (the user's call, December 2026).
-- **Harness gaps**: no preview harness, no fake state, and no screenshot script. A screen capture of the real window works only while it is in front; PrintWindow returns black for the egui window. The "file cleaned" modal was not shot. The conversion modal and the warning lines were not shot after the separator and count change.
+- **Kit**: the GUI is drawn with `mike-ui` (`D:\GitHub\mike-ui`, a git submodule at `mike-ui/`, software drawn with winit, softbuffer, tiny-skia). Read `mike-ui/CLAUDE.md` before a UI change. After a clone, run `git submodule update --init`. CI checks out submodules. The egui GUI was replaced in 1.0.0 (December 2026).
+- **The UI harness**: `.\mike-ui\preview.ps1 -States "project,converted" -Width 1020 -Height 680`, then the same at 720x480. The scaffold is `harness/` (git-excluded, child of the `gui` module through `harness/harness.json`). In this checkout git reports "dubious ownership", so set `$env:GIT_CONFIG_COUNT="1"; $env:GIT_CONFIG_KEY_0="safe.directory"; $env:GIT_CONFIG_VALUE_0="D:/GitHub/easyflp"` in the same command. Shots land in `target\preview\`.
+
+| State | Shows | Varied by |
+|---|---|---|
+| `home` | The centred open screen | |
+| `error` | The open screen with a load error | |
+| `loading` | File name and pulsing fact bars | |
+| `project` | A loaded 26.1 project, v20 selected | `MIKE_SCROLL`, `MIKE_CURSOR` |
+| `v10` | v10 selected, with its one-line note | |
+| `hostile` | The red hostile bitmap line and "clean" | |
+| `converted` | "saved x", two amber warnings, "changes (3)" | `-Set "CHANGES=1"` opens the changes |
+| `cleaned` | "saved x_clean.flp" after a clean | |
+| `failed` | A red failure reason under the picker | |
+| `unreadable` | A file that fails the roundtrip gate | |
+| `oldest` | A 10.0.9 file, nothing to convert to | |
+
+- **Standards this app settled on**: one view, two states. Nothing open: a centred block ("drop a project here", ".flp, .fst or .zip", a filled "open file" pill). A file open: the file name as the page title with an outlined "open" pill on the right, the version line, the hostile line if any, then a segmented target picker (only the versions older than the file) and one filled "convert" pill. The result shows in place under the picker: "saved <name>" in green with "show in explorer", warnings in amber, notes behind "changes (n)". No modal, no toast. Then tempo, time signature and playlist facts, then the channel, pattern and mixer effect lists (a sampler shows its kind only, a plugin its plugin name). The format profile and the event histogram are gone from the GUI. The accent (`ACCENT`, pink) is only the "easyflp" name in the bar. Content width is capped at `CONTENT_WIDTH` (860) and centred in the window. The content (not the bar or the scroll bar) grows with the window from the 1020x680 base up to `STAGE_MOST` (1.5x). Group labels ("channels (15)") use `GROUP_LABEL` (ink 0.38), darker than the secondary level (the user's call, December 2026). Window 1020x680, least 720x480 (`window_options`). Load and convert run on threads (`Event::Loaded`, `Event::Wrote`) with a generation check. Ctrl+O opens, Enter converts, Ctrl and the wheel or plus and minus zoom (saved in `appearance.json`). All UI text is lowercase. Counts take the singular for 1 (`count()`). Separators are parentheses and commas.
+- **Hostile bitmap alert**: when `LoadedProject::hostile_bitmaps > 0`, a red bold line ("1 hostile bitmap (FL 12.5 to 26.1 palette overflow)") with an outlined "clean" pill sits above the picker. "clean" runs `Target::Clean`. A successful clean hides the line and shows "saved <name>_clean.flp".
+- **The user's directions**: the `ui-harness` skill governs all UI work (November 2026). Keep the all-lowercase theme over the skill's sentence case; singular counts and no dash separators (the user's call, November 2026; sentence case was tried and reverted). A hostile bitmap is detected on load with a clean action (December 2026). Cut AI-sounding text, make the tool fast to open and use, move it onto mike-ui with its harness (the user's call, December 2026, the 1.0.0 update).
+- **Harness gaps**: no light mode (the app has no Settings window, so the scheme is dark unless `appearance.json` says otherwise). File drag hover has no highlight, because the shell gives no hovered-file event. Long channel names are cut with an ellipsis, not a marquee.
 
 ## Pitfalls that cost past sessions
 

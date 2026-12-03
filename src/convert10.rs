@@ -730,7 +730,7 @@ fn channel_block(block: &[Event], c: &mut Counts, warnings: &mut Vec<String>) ->
                 if v > u32::from(FL10_INSERTS) {
                     c.routes_lost += 1;
                     warnings.push(format!(
-                        "channel {index} is routed to insert {v}; FL 10 has 99 inserts, so the route now goes to the master"
+                        "channel {index} routed to insert {v} now goes to the master (FL 10 has 99 inserts)"
                     ));
                     body.push(u8e(op::CHANNEL_ROUTE, 0));
                 } else {
@@ -763,7 +763,7 @@ fn channel_block(block: &[Event], c: &mut Counts, warnings: &mut Vec<String>) ->
                     path = format!("%FLStudioData%\\{}", &path[FACTORY.len()..]);
                     c.sample_paths_rewritten += 1;
                     warnings.push(format!(
-                        "channel {index}: factory sample path rewritten to the FL 10 data folder; the pack layout differs between versions, so the file may need relocating"
+                        "channel {index} factory sample path moved to the FL 10 data folder, the file may need relocating"
                     ));
                 }
                 body.push(blob(op::SAMPLE_PATH, ansiz(&path, c)));
@@ -849,7 +849,7 @@ fn insert_block(
         if insert_state.used[usize::from(strip20)] {
             c.inserts_dropped_used += 1;
             warnings.push(format!(
-                "insert {strip20} carries plugins or a name; FL 10 stops at insert 99, so it is dropped"
+                "insert {strip20} dropped (FL 10 stops at insert 99)"
             ));
         }
         return Vec::new();
@@ -870,7 +870,7 @@ fn insert_block(
                     if flags & 0x08 == 0 {
                         c.insert_flags_lost += 1;
                         warnings.push(format!(
-                            "insert {strip20} is disabled (muted) in the source; FL 10 stores no such flag and loads it enabled"
+                            "insert {strip20} is disabled, FL 10 loads it enabled"
                         ));
                     }
                 }
@@ -909,7 +909,7 @@ fn insert_block(
                     } else {
                         c.slots_dropped += 1;
                         warnings.push(format!(
-                            "insert {strip20} slot {}: \"{}\" dropped; FL 10 has 8 effect slots",
+                            "insert {strip20} slot {} \"{}\" dropped (FL 10 has 8 effect slots)",
                             slot + 1,
                             p.display.filter(|n| !n.is_empty()).unwrap_or(p.internal)
                         ));
@@ -926,7 +926,7 @@ fn insert_block(
                     {
                         c.bus_routes_lost += 1;
                         warnings.push(format!(
-                            "insert {strip20} routes to insert {target}, which FL 10 does not have; route dropped"
+                            "insert {strip20} route to insert {target} dropped (FL 10 has no such insert)"
                         ));
                     }
                 }
@@ -993,7 +993,7 @@ fn mixer_params_fl10(b: &[u8], c: &mut Counts, warnings: &mut Vec<String>) -> Ve
         } else if matches!(pid, 164..=168 | 190) {
             c.sends_lost += 1;
             warnings.push(format!(
-                "insert {strip} send level (pid {pid}) is not stored by FL 10; value lost"
+                "insert {strip} send level (pid {pid}) lost, FL 10 does not store it"
             ));
         }
     }
@@ -1111,7 +1111,7 @@ pub fn to_fl10(src: &Flp) -> Result<Outcome, String> {
     };
     if major != 20 && major <= 20 {
         warnings.push(format!(
-            "source is v{version}; only the 20.8 layout is verified as a starting point for the FL 10 rewrite"
+            "source is v{version}, only a 20.8 source is verified for the FL 10 rewrite"
         ));
     }
     let base_version = base.version().unwrap_or_default();
@@ -1347,7 +1347,7 @@ fn fl20_to_fl10(
                 let b = ev.blob().ok_or("0xE1 without blob payload")?;
                 if b.len() % 12 != 0 {
                     warnings.push(format!(
-                        "mixer param blob of {} bytes is not a multiple of 12 — left unchanged",
+                        "mixer table of {} bytes left unchanged (not a multiple of 12)",
                         b.len()
                     ));
                     out.push(ev.clone());
@@ -1361,7 +1361,7 @@ fn fl20_to_fl10(
                 let b = ev.blob().ok_or("0xD8 without blob payload")?;
                 if b.len() % 12 != 0 {
                     warnings.push(format!(
-                        "initialised control blob of {} bytes is not a multiple of 12 — left unchanged",
+                        "control table of {} bytes left unchanged (not a multiple of 12)",
                         b.len()
                     ));
                     out.push(ev.clone());
@@ -1436,7 +1436,7 @@ fn fl20_to_fl10(
     );
     if !c.stretch_unmapped.is_empty() {
         warnings.push(format!(
-            "stretch mode(s) {} have no verified FL 10 equivalent; set to mode 1 (generic)",
+            "stretch modes {} set to mode 1 (no verified FL 10 equivalent)",
             c.stretch_unmapped
                 .iter()
                 .map(|m| m.to_string())
@@ -1480,7 +1480,7 @@ fn fl20_to_fl10(
         notes,
     );
     if c.marker_nondefault {
-        warnings.push("a removed time-signature marker was not 4/4 — the signature is lost".into());
+        warnings.push("a removed time signature marker was not 4/4, the signature is lost".into());
     }
     if c.tempo_fraction {
         warnings.push(
@@ -1529,7 +1529,7 @@ fn fl20_to_fl10(
     c.unverified_plugins.dedup();
     if !c.unverified_plugins.is_empty() {
         warnings.push(format!(
-            "plugin state carried unchanged, unverified in FL 10: {}",
+            "plugin state carried unchanged, unverified in FL 10 ({})",
             c.unverified_plugins.join(", ")
         ));
     }
@@ -1540,19 +1540,19 @@ fn fl20_to_fl10(
     });
     if !c.impulses_resolved.is_empty() {
         notes.push(format!(
-            "Fruity Convolver impulse path pointed at the file of a newer install on this machine: {}",
+            "Fruity Convolver impulse path points at a newer install ({})",
             c.impulses_resolved.join(", ")
         ));
     }
     if !c.impulses_missing.is_empty() {
         warnings.push(format!(
-            "Fruity Convolver impulse not found in any FL Studio install on this machine; FL 10 loads Default.wav instead. copy the file into FL 10's Data\\Patches folder: {}",
+            "Fruity Convolver impulse not found, FL 10 loads Default.wav (copy {} into the FL 10 Data\\Patches folder)",
             c.impulses_missing.join(", ")
         ));
     }
     if !c.effects_missing.is_empty() {
         warnings.push(format!(
-            "{} mixer effect{} did not ship with FL 10, the slot loads empty: {}",
+            "{} mixer effect{} did not ship with FL 10, the slot loads empty ({})",
             c.effects_missing.len(),
             plural(c.effects_missing.len()),
             c.effects_missing.join(", ")
@@ -1616,7 +1616,7 @@ fn fl20_to_fl10(
     };
     if !leftovers.is_empty() {
         warnings.push(format!(
-            "events kept that FL 10 is not known to write: {}",
+            "events kept that FL 10 is not known to write ({})",
             leftovers
                 .iter()
                 .map(|o| format!("0x{o:02X}"))

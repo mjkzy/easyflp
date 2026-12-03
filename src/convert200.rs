@@ -451,7 +451,7 @@ pub fn fl208_to_fl200(
     }
     if c.clips_clamped > 0 {
         warnings.push(format!(
-            "{} playlist clip{} sat above track {FL200_TRACKS}; moved to track {FL200_TRACKS}, which 20.0.5 has as its last track",
+            "{} playlist clip{} moved to track {FL200_TRACKS}, the last track in 20.0.5",
             c.clips_clamped,
             plural(c.clips_clamped)
         ));
@@ -522,7 +522,7 @@ pub fn fl208_to_fl200(
     }
     if !c.effects_dropped.is_empty() {
         warnings.push(format!(
-            "{} mixer effect{} dropped, the plugin did not exist in 20.0.5: {}",
+            "{} mixer effect{} dropped, not in 20.0.5 ({})",
             c.effects_dropped.len(),
             plural(c.effects_dropped.len()),
             c.effects_dropped.join(", ")
@@ -530,7 +530,7 @@ pub fn fl208_to_fl200(
     }
     if !c.generators_kept.is_empty() {
         warnings.push(format!(
-            "{} generator{} kept although the plugin did not exist in 20.0.5, 20.0.5 will report it missing: {}",
+            "{} generator{} not in 20.0.5, kept and reported missing on load ({})",
             c.generators_kept.len(),
             plural(c.generators_kept.len()),
             c.generators_kept.join(", ")
@@ -538,7 +538,7 @@ pub fn fl208_to_fl200(
     }
     if !c.unverified.is_empty() {
         warnings.push(format!(
-            "plugin state carried unchanged, unverified in FL 20.0: {}",
+            "plugin state carried unchanged, unverified in FL 20.0 ({})",
             c.unverified.join(", ")
         ));
     }
@@ -555,7 +555,7 @@ pub fn fl208_to_fl200(
     };
     if !leftovers.is_empty() {
         warnings.push(format!(
-            "events kept that v20.0.5 is not known to write: {}",
+            "events kept that v20.0.5 is not known to write ({})",
             leftovers
                 .iter()
                 .map(|o| format!("0x{o:02X}"))

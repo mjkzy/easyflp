@@ -292,14 +292,14 @@ fn post_pass(p: &Profile, src: &Flp, notes: &mut Vec<String>, warnings: &mut Vec
     }
     if c.eq2_mode > 0 {
         warnings.push(format!(
-            "{} Fruity Parametric EQ 2 plugin{} used a setting that {target} does not have (state offset {EQ2_MODE_OFFSET}); set to the {target} value {EQ2_MODE_FL21_DEFAULT}",
+            "{} Fruity Parametric EQ 2 plugin{} used a setting {target} does not have, set to {EQ2_MODE_FL21_DEFAULT} (state offset {EQ2_MODE_OFFSET})",
             c.eq2_mode,
             plural(c.eq2_mode)
         ));
     }
     if c.flex > 0 {
         warnings.push(format!(
-            "{} FLEX state{} from the FL 26 rework carried unchanged; {target} can reset {} to the default preset",
+            "{} FLEX state{} from FL 26 carried unchanged, {target} can reset {} to the default preset",
             c.flex,
             plural(c.flex),
             if c.flex == 1 { "it" } else { "them" }
@@ -307,7 +307,7 @@ fn post_pass(p: &Profile, src: &Flp, notes: &mut Vec<String>, warnings: &mut Vec
     }
     if !c.effects_dropped.is_empty() {
         warnings.push(format!(
-            "{} mixer effect{} dropped, the plugin did not exist in {target}: {}",
+            "{} mixer effect{} dropped, not in {target} ({})",
             c.effects_dropped.len(),
             plural(c.effects_dropped.len()),
             c.effects_dropped.join(", ")
@@ -315,7 +315,7 @@ fn post_pass(p: &Profile, src: &Flp, notes: &mut Vec<String>, warnings: &mut Vec
     }
     if !c.generators_kept.is_empty() {
         warnings.push(format!(
-            "{} generator{} kept although the plugin did not exist in {target}, {target} will report it missing: {}",
+            "{} generator{} not in {target}, kept and reported missing on load ({})",
             c.generators_kept.len(),
             plural(c.generators_kept.len()),
             c.generators_kept.join(", ")
@@ -324,7 +324,7 @@ fn post_pass(p: &Profile, src: &Flp, notes: &mut Vec<String>, warnings: &mut Vec
     let unverified: Vec<&String> = c.unverified.iter().filter(|n| n.as_str() != "FLEX").collect();
     if !unverified.is_empty() {
         warnings.push(format!(
-            "plugin state carried unchanged, unverified in FL {target}: {}",
+            "plugin state carried unchanged, unverified in FL {target} ({})",
             unverified.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
         ));
     }

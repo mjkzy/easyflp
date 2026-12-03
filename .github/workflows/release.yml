@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Check out files
         uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable

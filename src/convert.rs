@@ -517,14 +517,14 @@ fn channel_stretch_scales(
         if conflicts[channel] {
             observed[channel] = None;
             warnings.push(format!(
-                "channel {channel} uses multiple v25 clip stretch scales; retimed its clips individually"
+                "channel {channel} has several clip stretch scales, clips retimed one by one"
             ));
         } else if unity {
             observed[channel] = None;
         } else if observed[channel].is_some() && !has_stretch_time[channel] {
             observed[channel] = None;
             warnings.push(format!(
-                "channel {channel} has a v25 clip stretch scale without a sampler stretch time; retimed its clips individually"
+                "channel {channel} has a clip stretch scale and no sampler stretch time, clips retimed one by one"
             ));
         }
     }
@@ -929,7 +929,7 @@ fn plan_fades(
         let lane = min_lane - 1 - i as i32;
         if lane < 0 {
             warnings.push(format!(
-                "no free playlist lane left to emulate fades on \"{}\" — clip fades dropped",
+                "clip fades on \"{}\" dropped (no free playlist lane)",
                 g.name
             ));
             continue;
@@ -1341,7 +1341,7 @@ pub fn retarget(src: &Flp, layout: &Layout) -> Result<Outcome, String> {
                                         let pos =
                                             u32::from_le_bytes(rec[0..4].try_into().unwrap());
                                         warnings.push(format!(
-                                            "channel {chan} clip at {pos}: trim window shorter than the clip; {label} shortens it on load"
+                                            "channel {chan} clip at {pos} is longer than its trim window, {label} shortens it on load"
                                         ));
                                     }
                                 }
@@ -1396,7 +1396,7 @@ pub fn retarget(src: &Flp, layout: &Layout) -> Result<Outcome, String> {
                 let b = ev.blob().ok_or("0xE1 without blob payload")?;
                 if b.len() % 12 != 0 {
                     warnings.push(format!(
-                        "mixer param blob of {} bytes is not a multiple of 12 — left unchanged",
+                        "mixer table of {} bytes left unchanged (not a multiple of 12)",
                         b.len()
                     ));
                     out.push(ev.clone());
@@ -1425,7 +1425,7 @@ pub fn retarget(src: &Flp, layout: &Layout) -> Result<Outcome, String> {
                     }
                 } else {
                     warnings.push(format!(
-                        "initialised control blob of {} bytes is not a multiple of 12 — left unchanged",
+                        "control table of {} bytes left unchanged (not a multiple of 12)",
                         nb.len()
                     ));
                 }
@@ -1594,7 +1594,7 @@ pub fn retarget(src: &Flp, layout: &Layout) -> Result<Outcome, String> {
     };
     if !leftovers.is_empty() {
         warnings.push(format!(
-            "events kept that {} is not known to write: {}",
+            "events kept that {} is not known to write ({})",
             layout.full_label,
             leftovers
                 .iter()
@@ -1850,7 +1850,7 @@ mod tests {
         assert_eq!(
             outcome.warnings,
             vec![
-                "channel 0 clip at 9000: trim window shorter than the clip; v20 shortens it on load"
+                "channel 0 clip at 9000 is longer than its trim window, v20 shortens it on load"
                     .to_string()
             ]
         );
