@@ -46,15 +46,16 @@ easyflp-cli gui [file]                            launch the graphical app (easy
 
 ## how it works
 
-the converter rewrites the event stream to the byte-verified *20.0.5* profile. it runs in two stages: the *20.8* transform first, then the *20.8* to *20.0.5* post-pass. it does not touch note data, plugin states, or sample references. see [FORMAT.md](FORMAT.md) for the full transform tables and their research.
+the converter rewrites the event stream to the byte-verified *20.0.5* profile. it runs in two stages: the *20.8* transform first, then the *20.8* to *20.0.5* post-pass. it does not touch note data or sample references. it changes a plugin state only when the older version cannot read the newer one. see [FORMAT.md](FORMAT.md) for the full transform tables and their research.
 
 tldr:
 - rewrites the version to `20.0.5.681` specifically
 - convert *25* channel routing (`0x68`) to the *20* form (`0x16`)
 - rewrites playlist clip records to the *20* layout
+- fills the mixer up to 127 tracks, because *25* and later save only the tracks that exist
 - truncates lane and channel records to the *20.0.5* lengths and drops the wrapper host chunk
 
-the v24 and v21 targets run the same transform with their own layout: 60-byte clips with native fades, the stretch time type, lane length and wrapper state version of the target. a post-pass rewrites the plugin states that changed (Fruity Compressor, Gross Beat, and Parametric EQ 2 for v21) and drops effects the target does not ship.
+the v24 and v21 targets run the same transform with their own layout: 60-byte clips with native fades, the stretch time type, lane length and wrapper state version of the target. a post-pass rewrites the plugin states that changed (the "Native plugin states" table in [FORMAT.md](FORMAT.md) lists them) and drops effects the target does not ship.
 
 the v10 profile runs the *20.8* transform first, then rewrites the stream into the *10.0.9* layout: ANSI strings, the 105-strip mixer with its four send buses, 32-byte clips on lanes `99 - track`, 8 effect slots, and FL 10's wrapper/native plugin state versions. the legacy fruity effects (blood overdrive, reeverb, phaser, chorus, balance) are re-wrapped as the VST DLLs FL 10 ships. see [FORMAT.md](FORMAT.md) for the table.
 

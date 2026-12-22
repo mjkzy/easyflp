@@ -1,5 +1,6 @@
 use crate::convert::{self, Outcome, FL20_KNOWN_OPS};
 use crate::flp::{self, op, Event, Flp, Payload};
+use crate::native::{Era, Rewrites};
 use crate::wrapper;
 
 pub const FL200_VERSION: &str = "20.0.5.681";
@@ -159,10 +160,6 @@ const LIMITER_STATE_FL208: u32 = 7;
 const LIMITER_STATE_FL200: u32 = 6;
 const LIMITER_LEN_FL200: usize = 168;
 
-/* native states whose 20.0 form is byte-verified against the truth save. every other native
-   plugin state is carried through unchanged and reported. */
-const NATIVE_UNCHANGED: [&str; 3] = ["Fruity Delay 2", "Fruity Delay 3", "Fruity Parametric EQ"];
-
 /* 20.0.5 hangs at playback on a Parametric EQ 2 state of version 7 or 8 (354 bytes). a 20.0.5
    save of a converted plugin writes version 3 at 309 bytes: the first 305 bytes of the newer
    state, then a zero u32 (the newer state carries 1 there; 20.0.5 wrote 0 back). */
@@ -184,6 +181,7 @@ struct Counts {
     wrapper_versions: Vec<u32>,
     host_chunks: usize,
     option_flags: usize,
+    native: Rewrites,
     limiters: usize,
     eq2: usize,
     gross_beats: usize,
@@ -231,37 +229,34 @@ fn wrapper_state_fl200(b: &[u8], c: &mut Counts) -> Option<Vec<u8>> {
 }
 
 /* Fruity Limiter grew one byte and one state version between 20.0.5 and 20.8. the same rule
-   serves the 10 profile (see convert10::native_state_fl10). */
-fn native_state_fl200(name: &str, b: &[u8], c: &mut Counts) -> Option<Vec<u8>> {
-    if NATIVE_UNCHANGED.contains(&name) {
-        return Some(b.to_vec());
-    }
-    if b.len() < 4 {
-        return None;
-    }
-    let marker = u32::from_le_bytes(b[0..4].try_into().unwrap());
-    if name == "Fruity Parametric EQ 2" {
-        if !EQ2_STATES_NEWER.contains(&marker) || b.len() < EQ2_LEN_SHARED {
-            return None;
+   serves the 10 profile (see convert10::native_state_fl10). the flag is false for a state that no
+   genuine 20.0.5 save proves. */
+fn native_state_fl200(name: &str, b: &[u8], c: &mut Counts) -> (Vec<u8>, bool) {
+    let marker = b.get(0..4).map_or(0, |h| u32::from_le_bytes(h.try_into().unwrap()));
+    match name {
+        "Fruity Parametric EQ 2" if EQ2_STATES_NEWER.contains(&marker) && b.len() >= EQ2_LEN_SHARED => {
+            let mut nb = b[..EQ2_LEN_SHARED].to_vec();
+            nb.resize(EQ2_LEN_FL200, 0);
+            nb[0..4].copy_from_slice(&EQ2_STATE_FL200.to_le_bytes());
+            c.eq2 += 1;
+            return (nb, true);
         }
-        let mut nb = b[..EQ2_LEN_SHARED].to_vec();
-        nb.resize(EQ2_LEN_FL200, 0);
-        nb[0..4].copy_from_slice(&EQ2_STATE_FL200.to_le_bytes());
-        c.eq2 += 1;
-        return Some(nb);
+        "Fruity Limiter" if marker == LIMITER_STATE_FL208 && b.len() >= LIMITER_LEN_FL200 => {
+            let mut nb = b[..LIMITER_LEN_FL200].to_vec();
+            nb[0..4].copy_from_slice(&LIMITER_STATE_FL200.to_le_bytes());
+            c.limiters += 1;
+            return (nb, true);
+        }
+        "Gross Beat" => {
+            if let Some(nb) = gross_beat_state_8(b) {
+                c.gross_beats += 1;
+                return (nb, true);
+            }
+        }
+        _ => {}
     }
-    if name == "Gross Beat" {
-        let nb = gross_beat_state_8(b)?;
-        c.gross_beats += 1;
-        return Some(nb);
-    }
-    if name != "Fruity Limiter" || marker != LIMITER_STATE_FL208 || b.len() < LIMITER_LEN_FL200 {
-        return None;
-    }
-    let mut nb = b[..LIMITER_LEN_FL200].to_vec();
-    nb[0..4].copy_from_slice(&LIMITER_STATE_FL200.to_le_bytes());
-    c.limiters += 1;
-    Some(nb)
+    let (rewritten, known) = c.native.apply(name, b, Era::Fl20);
+    (rewritten.unwrap_or_else(|| b.to_vec()), known)
 }
 
 pub(crate) fn gross_beat_state_8(b: &[u8]) -> Option<Vec<u8>> {
@@ -297,6 +292,7 @@ pub fn fl208_to_fl200(
         wrapper_versions: Vec::new(),
         host_chunks: 0,
         option_flags: 0,
+        native: Rewrites::default(),
         limiters: 0,
         eq2: 0,
         gross_beats: 0,
@@ -314,6 +310,7 @@ pub fn fl208_to_fl200(
     };
     let mut out: Vec<Event> = Vec::with_capacity(src.events.len());
     let mut current_plugin = String::new();
+    let mut current_missing = false;
     let mut in_mixer = false;
     let mut skip_slot = false;
 
@@ -354,7 +351,8 @@ pub fn fl208_to_fl200(
                     skip_slot = true;
                     continue;
                 }
-                if !in_mixer && !native_exists(&FL200_GENERATORS, &current_plugin) {
+                current_missing = !in_mixer && !native_exists(&FL200_GENERATORS, &current_plugin);
+                if current_missing {
                     c.generators_kept.push(current_plugin.clone());
                 }
                 out.push(ev.clone());
@@ -363,22 +361,18 @@ pub fn fl208_to_fl200(
                 c.preset_slot_names += 1;
                 out.push(ev.clone());
             }
+            op::WRAPPER if current_missing => out.push(ev.clone()),
             op::WRAPPER => {
                 let b = ev.blob().unwrap_or_default();
-                let nb = if current_plugin == "Fruity Wrapper" {
-                    wrapper_state_fl200(b, &mut c)
+                let (nb, verified) = if current_plugin == "Fruity Wrapper" {
+                    wrapper_state_fl200(b, &mut c).map_or_else(|| (b.to_vec(), false), |nb| (nb, true))
                 } else {
                     native_state_fl200(&current_plugin, b, &mut c)
                 };
-                match nb {
-                    Some(nb) => out.push(Event { op: op::WRAPPER, payload: Payload::Blob(nb) }),
-                    None => {
-                        if !c.unverified.contains(&current_plugin) {
-                            c.unverified.push(current_plugin.clone());
-                        }
-                        out.push(ev.clone());
-                    }
+                if !verified && !c.unverified.contains(&current_plugin) {
+                    c.unverified.push(current_plugin.clone());
                 }
+                out.push(Event { op: op::WRAPPER, payload: Payload::Blob(nb) });
             }
             op::CHANNEL_DECO => {
                 let b = ev.blob().ok_or("0xD7 without blob payload")?;
@@ -484,6 +478,7 @@ pub fn fl208_to_fl200(
             c.host_chunks, c.option_flags
         ));
     }
+    c.native.report("20.0.5", notes, warnings);
     if c.limiters > 0 {
         notes.push(format!(
             "Fruity Limiter state {LIMITER_STATE_FL208} -> {LIMITER_STATE_FL200} on {} plugin{}",
@@ -538,7 +533,7 @@ pub fn fl208_to_fl200(
     }
     if !c.unverified.is_empty() {
         warnings.push(format!(
-            "plugin state carried unchanged, unverified in FL 20.0 ({})",
+            "plugin state unverified in FL 20.0 ({})",
             c.unverified.join(", ")
         ));
     }
@@ -577,7 +572,7 @@ pub fn fl208_to_fl200(
 pub fn to_fl200(src: &Flp) -> Result<Outcome, String> {
     let version = src.version().ok_or("file has no version event (0xC7)")?;
     let major = src
-        .version_major()
+        .layout_major()
         .ok_or_else(|| format!("cannot parse version \"{version}\""))?;
     let minor = src
         .version_minor()
@@ -619,6 +614,7 @@ mod tests {
             wrapper_versions: Vec::new(),
             host_chunks: 0,
             option_flags: 0,
+            native: Rewrites::default(),
             limiters: 0,
             eq2: 0,
             gross_beats: 0,
@@ -659,6 +655,11 @@ mod tests {
         Event { op: op::VERSION, payload: Payload::Blob(b) }
     }
 
+    fn plugin_event(name: &str) -> Event {
+        let text = name.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
+        Event { op: op::PLUGIN_INTERNAL_NAME, payload: Payload::Blob(text) }
+    }
+
     #[test]
     fn wrapper_drops_host_chunk_and_clears_option_flag() {
         let mut options = vec![0u8; 25];
@@ -691,7 +692,8 @@ mod tests {
         b[0..4].copy_from_slice(&7u32.to_le_bytes());
         b[8] = 0x5A;
         let mut c = counts();
-        let out = native_state_fl200("Fruity Limiter", &b, &mut c).unwrap();
+        let (out, verified) = native_state_fl200("Fruity Limiter", &b, &mut c);
+        assert!(verified);
         assert_eq!(out.len(), 168);
         assert_eq!(u32::from_le_bytes(out[0..4].try_into().unwrap()), 6);
         assert_eq!(out[8], 0x5A);
@@ -702,10 +704,8 @@ mod tests {
     fn unknown_native_state_passes_through_and_warns() {
         let src = flp_of(vec![
             version_event("20.8.4.2576"),
-            Event {
-                op: op::PLUGIN_INTERNAL_NAME,
-                payload: Payload::Blob("Maximus".encode_utf16().flat_map(u16::to_le_bytes).chain([0, 0]).collect()),
-            },
+            Event { op: op::INSERT_FLAGS, payload: Payload::Blob(vec![0; 12]) },
+            plugin_event("Maximus"),
             Event { op: op::WRAPPER, payload: Payload::Blob(vec![3, 0, 15, 0, 7]) },
         ]);
         let (mut notes, mut warnings) = (Vec::new(), Vec::new());
@@ -713,6 +713,46 @@ mod tests {
         let state = out.events.iter().find(|e| e.op == op::WRAPPER).unwrap();
         assert_eq!(state.blob(), Some(&[3, 0, 15, 0, 7][..]));
         assert!(warnings.iter().any(|w| w.contains("unverified in FL 20.0") && w.contains("Maximus")));
+    }
+
+    #[test]
+    fn plugin_states_step_back_to_the_20_0_form() {
+        let mut osc = vec![0u8; 460];
+        osc[0] = 14;
+        osc[40] = 7;
+        let mut midi_out = vec![0u8; 383];
+        midi_out[0] = 7;
+        let mut reeverb = vec![0u8; 44];
+        reeverb[0] = 1;
+        let src = flp_of(vec![
+            version_event("20.8.4.2576"),
+            plugin_event("3x Osc"),
+            Event { op: op::WRAPPER, payload: Payload::Blob(osc.clone()) },
+            plugin_event("MIDI Out"),
+            Event { op: op::WRAPPER, payload: Payload::Blob(midi_out) },
+            plugin_event("FLEX"),
+            Event { op: op::WRAPPER, payload: Payload::Blob(vec![9; 40]) },
+            Event { op: op::INSERT_FLAGS, payload: Payload::Blob(vec![0; 12]) },
+            plugin_event("Fruity Reeverb"),
+            Event { op: op::WRAPPER, payload: Payload::Blob(reeverb.clone()) },
+        ]);
+        let (mut notes, mut warnings) = (Vec::new(), Vec::new());
+        let out = fl208_to_fl200(&src, &mut notes, &mut warnings).unwrap();
+        let states: Vec<&[u8]> =
+            out.events.iter().filter(|e| e.op == op::WRAPPER).filter_map(Event::blob).collect();
+        assert_eq!((states[0][0], states[0].len()), (12, 92));
+        assert_eq!(states[0][4..], osc[4..92]);
+        assert_eq!((states[1][0], states[1].len()), (6, 383));
+        assert_eq!(states[2], [9; 40]);
+        assert_eq!(states[3], reeverb);
+        assert!(notes.contains(&"3x Osc state 14 -> 12 on 1 plugin".to_string()));
+        assert_eq!(
+            warnings,
+            [
+                "1 generator not in 20.0.5, kept and reported missing on load (FLEX)",
+                "plugin state unverified in FL 20.0 (MIDI Out)",
+            ]
+        );
     }
 
     #[test]

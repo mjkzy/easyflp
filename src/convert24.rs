@@ -1,72 +1,42 @@
 use crate::convert::{self, Layout, Outcome};
 use crate::convert200::{gross_beat_state_8, plural};
 use crate::flp::{self, op, Event, Flp, Payload};
+use crate::native::{Era, Rewrites};
 use crate::wrapper;
 
-/* plugins that the user's version table dates after the target. matched case-insensitively
-   against the internal name. a dropped effect leaves an empty slot; a generator stays and the
-   target reports it missing. */
-const MISSING_IN_FL24: [&str; 6] = [
+/* plugin folders that a 26.1.6 install has and a 24.2.2 install does not, plus PitchHiker and
+   Pressure, which 26.2 adds. matched case-insensitively against the internal name. a dropped
+   effect leaves an empty slot; a generator stays and the target reports it missing. */
+const MISSING_IN_FL24: [&str; 9] = [
     "Emphasis",
     "Emphasizer",
-    "FL Studio Mobile",
     "FL Studio Mobile Rack",
+    "FL Studio Mobile Rack FX",
     "Fruity Slicer 2",
+    "PitchHiker",
+    "Pressure",
     "Transmitter",
+    "VFX Script",
 ];
 
-const MISSING_IN_FL21: [&str; 10] = [
+const MISSING_IN_FL21: [&str; 13] = [
     "Emphasis",
     "Emphasizer",
-    "FL Studio Mobile",
     "FL Studio Mobile Rack",
+    "FL Studio Mobile Rack FX",
     "Fruity Slicer 2",
+    "PitchHiker",
+    "Pressure",
     "Transmitter",
+    "VFX Script",
     "Kepler Exo",
     "Low Lifter",
     "Spreader",
     "Transporter",
 ];
 
-/* native states whose leading u32 and length are the same in every corpus version that
-   holds them, with at least two versions per plugin. they pass through without a warning. */
-const NATIVE_STABLE: [&str; 25] = [
-    "EQUO",
-    "Edison",
-    "FL Keys",
-    "Fruity Blood Overdrive",
-    "Fruity Chorus",
-    "Fruity Convolver",
-    "Fruity Delay 2",
-    "Fruity Delay 3",
-    "Fruity Delay Bank",
-    "Fruity Fast Dist",
-    "Fruity Flanger",
-    "Fruity Flangus",
-    "Fruity Limiter",
-    "Fruity Love Philter",
-    "Fruity Multiband Compressor",
-    "Fruity Mute 2",
-    "Fruity Phaser",
-    "Fruity Reeverb",
-    "Fruity Reeverb 2",
-    "Fruity Soft Clipper",
-    "Fruity Stereo Shaper",
-    "Low Lifter",
-    "Maximus",
-    "Soundgoodizer",
-    "Fruity Parametric EQ",
-];
-
 const WRAPPER_OPTIONS_CHUNK: u32 = 2;
 const WRAPPER_OPTIONS_FLAG_OFFSET: usize = 12;
-
-/* Fruity Compressor writes state 2 at 32 bytes in 21 and 24, and state 3 at 36 bytes in 25
-   and 26. the 36-byte body is the 32-byte body plus one u32, zero in all 74 corpus samples. */
-const COMPRESSOR_STATE_NEWER: u32 = 3;
-const COMPRESSOR_STATE_OLDER: u32 = 2;
-const COMPRESSOR_LEN_OLDER: usize = 32;
-const COMPRESSOR_LEN_NEWER: usize = 36;
 
 /* Parametric EQ 2 writes state 7 in 21 and state 8 in 24 to 26, both 354 bytes. 21 writes
    only 0 or 1 at offset 292; 24 to 26 also write 3. FL 21.2.3 loads and saves a 3 unchanged,
@@ -80,6 +50,7 @@ const EQ2_MODE_FL21_DEFAULT: u32 = 1;
 
 struct Profile {
     layout: &'static Layout,
+    era: Era,
     target: &'static str,
     missing: &'static [&'static str],
     wrapper_flag_mask: u8,
@@ -88,6 +59,7 @@ struct Profile {
 
 const PROFILE_FL24: Profile = Profile {
     layout: &convert::FL24,
+    era: Era::Fl24,
     target: "24.2",
     missing: &MISSING_IN_FL24,
     wrapper_flag_mask: 0x01,
@@ -96,6 +68,7 @@ const PROFILE_FL24: Profile = Profile {
 
 const PROFILE_FL21: Profile = Profile {
     layout: &convert::FL21,
+    era: Era::Fl21,
     target: "21.2",
     missing: &MISSING_IN_FL21,
     wrapper_flag_mask: 0x11,
@@ -105,12 +78,10 @@ const PROFILE_FL21: Profile = Profile {
 #[derive(Default)]
 struct Counts {
     option_flags: usize,
-    compressors: usize,
-    compressor_tail_nonzero: usize,
+    native: Rewrites,
     gross_beats: usize,
     eq2: usize,
     eq2_mode: usize,
-    flex: usize,
     unverified: Vec<String>,
     effects_dropped: Vec<String>,
     generators_kept: Vec<String>,
@@ -146,19 +117,6 @@ enum State {
 fn native_state(p: &Profile, name: &str, b: &[u8], c: &mut Counts) -> State {
     let marker = b.get(0..4).map(|h| u32::from_le_bytes(h.try_into().unwrap()));
     match name {
-        "Fruity Compressor" => match marker {
-            Some(COMPRESSOR_STATE_NEWER) if b.len() == COMPRESSOR_LEN_NEWER => {
-                if b[COMPRESSOR_LEN_OLDER..].iter().any(|&x| x != 0) {
-                    c.compressor_tail_nonzero += 1;
-                }
-                let mut nb = b[..COMPRESSOR_LEN_OLDER].to_vec();
-                nb[0..4].copy_from_slice(&COMPRESSOR_STATE_OLDER.to_le_bytes());
-                c.compressors += 1;
-                State::Rewritten(nb)
-            }
-            Some(COMPRESSOR_STATE_OLDER) if b.len() == COMPRESSOR_LEN_OLDER => State::Unchanged,
-            _ => State::Unverified,
-        },
         "Gross Beat" => match gross_beat_state_8(b) {
             Some(nb) => {
                 c.gross_beats += 1;
@@ -183,12 +141,11 @@ fn native_state(p: &Profile, name: &str, b: &[u8], c: &mut Counts) -> State {
             Some(EQ2_STATE_FL21) if b.len() == EQ2_LEN => State::Unchanged,
             _ => State::Unverified,
         },
-        "FLEX" => {
-            c.flex += 1;
-            State::Unverified
-        }
-        _ if NATIVE_STABLE.contains(&name) => State::Unchanged,
-        _ => State::Unverified,
+        _ => match c.native.apply(name, b, p.era) {
+            (Some(nb), _) => State::Rewritten(nb),
+            (None, true) => State::Unchanged,
+            (None, false) => State::Unverified,
+        },
     }
 }
 
@@ -196,6 +153,7 @@ fn post_pass(p: &Profile, src: &Flp, notes: &mut Vec<String>, warnings: &mut Vec
     let mut c = Counts::default();
     let mut out: Vec<Event> = Vec::with_capacity(src.events.len());
     let mut current_plugin = String::new();
+    let mut current_missing = false;
     let mut in_mixer = false;
     let mut skip_slot = false;
 
@@ -212,13 +170,13 @@ fn post_pass(p: &Profile, src: &Flp, notes: &mut Vec<String>, warnings: &mut Vec
         match ev.op {
             op::PLUGIN_INTERNAL_NAME => {
                 current_plugin = ev.blob().map(flp::utf16z).unwrap_or_default();
-                let missing = p.missing.iter().any(|m| m.eq_ignore_ascii_case(&current_plugin));
-                if missing && in_mixer {
+                current_missing = p.missing.iter().any(|m| m.eq_ignore_ascii_case(&current_plugin));
+                if current_missing && in_mixer {
                     c.effects_dropped.push(current_plugin.clone());
                     skip_slot = true;
                     continue;
                 }
-                if missing {
+                if current_missing {
                     c.generators_kept.push(current_plugin.clone());
                 }
                 out.push(ev.clone());
@@ -232,7 +190,7 @@ fn post_pass(p: &Profile, src: &Flp, notes: &mut Vec<String>, warnings: &mut Vec
                     }
                     continue;
                 }
-                if current_plugin.is_empty() {
+                if current_plugin.is_empty() || current_missing {
                     out.push(ev.clone());
                     continue;
                 }
@@ -262,20 +220,7 @@ fn post_pass(p: &Profile, src: &Flp, notes: &mut Vec<String>, warnings: &mut Vec
             plural(c.option_flags)
         ));
     }
-    if c.compressors > 0 {
-        notes.push(format!(
-            "Fruity Compressor state {COMPRESSOR_STATE_NEWER} -> {COMPRESSOR_STATE_OLDER} ({COMPRESSOR_LEN_OLDER} bytes) on {} plugin{}",
-            c.compressors,
-            plural(c.compressors)
-        ));
-    }
-    if c.compressor_tail_nonzero > 0 {
-        warnings.push(format!(
-            "{} Fruity Compressor state{} carried a nonzero trailing value that {target} has no field for",
-            c.compressor_tail_nonzero,
-            plural(c.compressor_tail_nonzero)
-        ));
-    }
+    c.native.report(target, notes, warnings);
     if c.gross_beats > 0 {
         notes.push(format!(
             "Gross Beat state 9 -> 8 (trailing byte dropped) on {} plugin{}",
@@ -297,14 +242,6 @@ fn post_pass(p: &Profile, src: &Flp, notes: &mut Vec<String>, warnings: &mut Vec
             plural(c.eq2_mode)
         ));
     }
-    if c.flex > 0 {
-        warnings.push(format!(
-            "{} FLEX state{} from FL 26 carried unchanged, {target} can reset {} to the default preset",
-            c.flex,
-            plural(c.flex),
-            if c.flex == 1 { "it" } else { "them" }
-        ));
-    }
     if !c.effects_dropped.is_empty() {
         warnings.push(format!(
             "{} mixer effect{} dropped, not in {target} ({})",
@@ -321,11 +258,10 @@ fn post_pass(p: &Profile, src: &Flp, notes: &mut Vec<String>, warnings: &mut Vec
             c.generators_kept.join(", ")
         ));
     }
-    let unverified: Vec<&String> = c.unverified.iter().filter(|n| n.as_str() != "FLEX").collect();
-    if !unverified.is_empty() {
+    if !c.unverified.is_empty() {
         warnings.push(format!(
-            "plugin state carried unchanged, unverified in FL {target} ({})",
-            unverified.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
+            "plugin state unverified in FL {target} ({})",
+            c.unverified.join(", ")
         ));
     }
 
@@ -384,22 +320,6 @@ mod tests {
         assert_eq!(chunks[0].data[WRAPPER_OPTIONS_FLAG_OFFSET], 0xA4);
         assert!(wrapper_state(&wrapper_blob(0xA4), 0x11, &mut c).is_none());
         assert_eq!(c.option_flags, 2);
-    }
-
-    #[test]
-    fn compressor_state_3_drops_trailing_u32() {
-        let mut b = vec![0u8; COMPRESSOR_LEN_NEWER];
-        b[0..4].copy_from_slice(&3u32.to_le_bytes());
-        b[4] = 0x55;
-        let mut c = Counts::default();
-        let State::Rewritten(nb) = native_state(&PROFILE_FL24, "Fruity Compressor", &b, &mut c)
-        else {
-            panic!("compressor state not rewritten");
-        };
-        assert_eq!(nb.len(), COMPRESSOR_LEN_OLDER);
-        assert_eq!(&nb[0..4], &2u32.to_le_bytes());
-        assert_eq!(nb[4], 0x55);
-        assert_eq!(c.compressor_tail_nonzero, 0);
     }
 
     #[test]

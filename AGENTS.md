@@ -20,6 +20,7 @@ Cargo lives at `%USERPROFILE%\.cargo\bin`; the .bat scripts add it to PATH.
 - `src/convert.rs` — the retarget transform (`retarget` with a `Layout`; `to_fl208` is `retarget(src, &FL208)`). The heart of the app.
 - `src/convert200.rs` — the *20.8* to *20.0.5* post-pass and the public entry `to_fl200`.
 - `src/convert24.rs` — the *24.2* and *21.2* targets: `retarget` with the `FL24` or `FL21` layout, then plugin gates and native state rules. Public entries `to_fl24` and `to_fl21`.
+- `src/native.rs` — the native plugin state rules that the *20.0.5*, *21.2* and *24.2* targets share: the known state forms per version, and the rewrites from a newer form to an older one.
 - `src/wrapper.rs` — Fruity Wrapper state chunk parse/build, shared by both back-end profiles.
 - `src/package.rs` — zip read/write (a `.zip` input carries its non-flp entries through).
 - `src/bitmap.rs` — finds BMP headers with a negative palette count (the FL 12.5 to 26.1 palette overflow) and sets the count to 0.
@@ -42,9 +43,9 @@ Cargo lives at `%USERPROFILE%\.cargo\bin`; the .bat scripts add it to PATH.
 - Wrapper records (`0xD5` sub-records, `0xD4` field B) are plugin-format dependent, not
   version dependent. The converter must carry them through unchanged. A "Fruity Wrapper"
   `0xD5` has three exceptions, all version-dependent host fields: the leading state version,
-  chunk 57, and byte 12 of chunk 2. Every other chunk passes through unchanged. Every native
-  plugin state passes through unchanged; a native plugin keeps its own state header in the
-  leading bytes.
+  chunk 57, and byte 12 of chunk 2. Every other chunk passes through unchanged. A native
+  plugin state passes through unchanged unless `src/native.rs` or a target post-pass has a rule
+  for it; a native plugin keeps its own state header in the leading bytes.
 - **Hostile bitmaps**: every output passes through `bitmap::neutralize`. A BMP header with
   `biClrUsed >= 0x80000000` triggers the FL 12.5 to 26.1 palette overflow. The pass sets
   that count to 0. This is the one plugin state rewrite without a version reason. Never

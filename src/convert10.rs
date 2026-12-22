@@ -1087,7 +1087,7 @@ fn remap_target(tgt: u16) -> Option<u16> {
 pub fn to_fl10(src: &Flp) -> Result<Outcome, String> {
     let version = src.version().ok_or("file has no version event (0xC7)")?;
     let major = src
-        .version_major()
+        .layout_major()
         .ok_or_else(|| format!("cannot parse version \"{version}\""))?;
     if major <= 10 {
         return Err(format!("already v{version}, nothing to convert"));
@@ -1529,7 +1529,7 @@ fn fl20_to_fl10(
     c.unverified_plugins.dedup();
     if !c.unverified_plugins.is_empty() {
         warnings.push(format!(
-            "plugin state carried unchanged, unverified in FL 10 ({})",
+            "plugin state unverified in FL 10 ({})",
             c.unverified_plugins.join(", ")
         ));
     }

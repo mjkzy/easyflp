@@ -31,7 +31,8 @@ This table is the intermediate stage. The tool writes the *20.0.5* layout, and t
 | `0xD7` stretch time (offset 96) | f32, 1/768 bar (*24.2*+) | u32, 1/768 bar | reinterpret f32 -> u32, same unit (see below) |
 | `0xE9` clip records | 60 B (*21-24*) / 80 B (*25*) / 88 B (*26*) | 32 B | keep positions, lengths, and trims; reconcile end trims; move scale to `0xD7`; emulate fades |
 | `0xEE` lane records | 70 bytes × 500 | 66 bytes × 500 | truncate each |
-| `0xEB` route table | 1 byte (*25*) | 127 bytes | pad with zeros |
+| insert blocks | only the inserts that exist, "current" last (*25*) | 127 blocks | add unused inserts, drop inserts above 125 (see "Mixer block count") |
+| `0xEB` route table | cut after the last route (*25*) | 127 bytes | pad with zeros |
 | `0xE1` param targets | base `0x7000` (*25*) | base `0x2000` | rebase, stride `0x40` |
 | `0xE3` link destination (offset 10) | base `0x7000` (*25*) | base `0x2000` | rebase, stride `0x40` |
 | `0xE1` table shape | tail records dropped | 4697 records | rebuild canonical table |
@@ -40,9 +41,11 @@ This table is the intermediate stage. The tool writes the *20.0.5* layout, and t
 | pattern time marker | `0x94` run inside the pattern block | absent | delete the run (see below) |
 | stream tail | `0xE1 0x85 0xF3 0x2F` | `0xE1 0x85` | `0xF3`/`0x2F` are in the delete set |
 
-The deleted event set is the opcode difference between the two truth files, plus `0xAC`, minus `0xD8`, plus the four marker sub-records and the *25.2* additions: `0x29 0x2A 0x2B 0x2C 0x2D 0x2E 0x2F 0x30 0x31 0x32 0x33 0x34 0x65 0x67 0xA5 0xA6 0xA7 0xA8 0xA9 0xAA 0xAB 0xAC 0xC0 0xF2 0xF3 0xFB 0xFC 0xFD`. `0xFB` is a 43-byte blob in an audio clip channel block, between `0x20` and `0xE4`. The corpus survey finds it in *25.2.0*, *26.1.5* and *26.1.6* saves and in no *20.x*, *21* or *24.2.2* save. A *26.1.6* project converted with `0xFB` kept gave the "invalid data" dialog on load. Two genuine *20.8* saves proved that *20.8* writes `0xD8` (see below). `0xC0` carries the project's "FL Studio" name string; `0x34`, `0xAB`, `0xFC`, `0xFD` are per-pattern metadata, all zero in the observed *25.2.4* save.
+The deleted event set is the opcode difference between the two truth files, plus `0xAC`, minus `0xD8`, plus the four marker sub-records, the *25.2* additions and the pattern loops: `0x1A 0x29 0x2A 0x2B 0x2C 0x2D 0x2E 0x2F 0x30 0x31 0x32 0x33 0x34 0x65 0x67 0xA0 0xA1 0xA2 0xA5 0xA6 0xA7 0xA8 0xA9 0xAA 0xAB 0xAC 0xC0 0xF2 0xF3 0xFB 0xFC 0xFD`. `0xFB` is a 43-byte blob in an audio clip channel block, between `0x20` and `0xE4`. The corpus survey finds it in *25.2.0*, *26.1.5* and *26.1.6* saves and in no *20.x*, *21* or *24.2.2* save. A *26.1.6* project converted with `0xFB` kept gave the "invalid data" dialog on load. Two genuine *20.8* saves proved that *20.8* writes `0xD8` (see below). `0xC0` carries the project's "FL Studio" name string; `0x34`, `0xAB`, `0xFC`, `0xFD` are per-pattern metadata, all zero in the observed *25.2.4* save.
 
-*25* addresses the mixer "current strip" as strip 501 (`0xE1` target `0xED40`). *20.8* addresses it as strip 126. The rebase clamps strip indexes above 126 to 126.
+The pattern loops are four events of a pattern block. A looped pattern holds `0x1A` = 1 and `0xA2` = 1. A looped channel in a pattern holds `0xA0` (channel number) and `0xA1` (-3 or 0) after the notes. The oldest saves with them are *20.99.3000*, and no save of *20.8* or older holds one. The converter deletes them for the *20* and *10* targets and warns with the count. The *21* and *24* targets keep them.
+
+*25* addresses the mixer "current strip" as strip 501 (`0xE1` target `0xED40`). *20.8* addresses it as strip 126. The rebase keeps strips 0 to 125, moves 501 to 126, and drops the records of the strips between them. A mixer preset holds one strip, so there the rebase clamps the strip number to 126.
 
 A `.fst` preset is the same TLV stream with a different `FLhd` format field: `0x20` channel preset, `0x30` plugin preset, `0x40` mixer preset. A mixer preset stores the one strip it was saved from: the ten slot pairs and the 12-pid run (`192..226`), 32 records, no `0x4000` header record and no send tail. Every version from *12* to *26* writes this shape (*10* and *11* write 28 records: eight slot pairs). The strip index is whatever insert the preset was saved from; the program ignores it on load. A mixer preset rebuilt as the full 4697-record project table loads with strip 0's stock values (volume 100%), so the preset path rebuilds only the strips present in the source. *20.0.5* writes effect slot names (`0xCB`) into its own mixer presets but discards them when it loads any mixer preset, its own included; *10* and *26* read them. The converter keeps them and warns.
 
@@ -51,6 +54,45 @@ The canonical `0xE1` table is a header record, then per strip 0..126: ten slot p
 ## The 26 layout
 
 One truth pair: a project saved by *25.2.4.5242* and the same project saved by *26.1.5.5618*. The event streams are identical except for four things. The `0xE9` clip record grows from 80 to 88 bytes: the first 72 bytes keep the *25* layout, the new bytes at 72..80 are `00 00 00 00 FF FF FF FF` on every clip, and the last 8 bytes are the zero tail of the *25* record. The header holds a second `0xAC` (`00 01 00`) after `0xC3`, followed by a `0x00` u8 event with value 0. `0xA9` is 15 instead of 7. `0xF2` byte 11 is `0x40` instead of 0. Every `0xD5` state, `0xD7` blob, `0xEE` lane record, `0xEB` table, and `0xE1` record is byte-identical to the *25* save, so the 20.8 transform applies unchanged beyond the clip size and the header `0x00`. The converter output for the *26* save matches the output for the *25* save except the `0xED` run-time bytes.
+
+### One project saved by 21.2.3 and by 26.1.6
+
+A project saved by *21.2.3.4004* was opened in *26.1.6.5639* and saved there without a change. It holds 75 channels, 60 effects, 4 patterns, 2 arrangements and 33 clips. This table lists every difference that is not a plugin state. The converter reverses each row, and its *21* output matches the *21* save except for run-time bytes.
+
+| structure | 21.2.3 | 26.1.6 |
+|---|---|---|
+| channel block | `0x16` route | `0x68` route; new `0x30` = 0, `0x32` = 1, `0xAA` = -1, `0x33` = 0 |
+| insert block | `0xEB` of 127 bytes | `0xEB` cut after the last route; new `0x31` = 0 after `0xA6` |
+| mixer head | ends with `0x26` | new `0x67` after `0x26`: the number of insert blocks |
+| pattern block | ends with `0xA4` | new `0x34` = 0, `0xAB` = 0, `0xFC` (empty text), `0xFD` (text of twelve zeros) |
+| `0xEE` lane record | 66 bytes | 70 bytes |
+| `0xD7` stretch time | u32 | f32 |
+| `0xE1`, `0xE3` targets | base `0x2000` | base `0x7000` |
+| `0xE9` clip record | 60 bytes | 88 bytes |
+| project head | none | `0xA9` = 15, `0xAC` twice (`01 01 00`, `00 01 00`), `0xC0` program name, `0x00` = 0 |
+| `0xC8` registration | 10 bytes | 26 bytes: the license plate of the user |
+| channel name of a FLEX channel | `0xCB` "FLEX" | no `0xCB` |
+
+`0xFC` and `0xFD` look like a scale name and one value per semitone. All 2,889 pattern blocks of 243 *26.1* saves hold the values above, so the meaning is open.
+
+A second save in the same session shows the noise. *26* changes `0xED` only. *21* also changes the states of FL Studio Mobile, GMS and Sakura.
+
+## Mixer block count
+
+All 297 surveyed saves of *12.9* to *24.2.2* hold 127 insert blocks: master, inserts 1 to 125, then "current". The loader reads the blocks by position. From *24.2.99* (the *25* beta) a save holds only the inserts that exist, and "current" is still the last block. The manual gives a limit of 500 inserts. `0x67` holds the block count in every one of these saves. 415 of 491 surveyed *26.1.6* saves hold 18 blocks, the others 19 to 127.
+
+An output with 18 blocks puts "current" on insert 17. "Current" has no route to the master, so a sound on that insert is silent. Proof: easyflp converted a 23-block *26.1.6* project without this rule. FL 21.2.3 saved the output again. The save holds 127 blocks, and insert 22 has the "current" block without a route. The *10* target had the same fault: an output with fewer than 100 inserts had no send buses.
+
+The rules in `fit_mixer`:
+
+- With fewer than 127 blocks, add unused inserts in front of the last block.
+- With more than 127 blocks, drop inserts 126 and up, and warn with the count. A channel on a dropped insert goes to the master. A `0x68` route can name an insert that the save does not hold: one *26.1.6* save with 18 blocks routes five channels to inserts 17 and 18. Such a route stays, because the unused insert exists in the output. Drop the `0xE1`, `0xD8` and `0xE3` records of a dropped insert.
+
+The unused insert is the same in genuine saves from *20.0.5* to *26.1.6*, apart from the events that a version adds (`A5 A6` in *20.9*, `2A` in *20.99*, `31` in *24.1*): `2A`=0, `EC`=`00000000 4C000000 00000000`, `62`=0 to 9, `EB`=`01` and zeros, `A5`=3, `A6`=1, `31`=0, `9A`=-1, `93`=-1. The delete set of a target removes the events that the target does not write. "Current" and the master hold `0C` in place of `4C`.
+
+The new output for the 23-block project equals the FL 21 save in 126 of 127 blocks. The other one is insert 22. No genuine save with more than 127 blocks is available, so that rule rests on the strip formula and the manual.
+
+FL 26.2 raises the number of effect slots per insert from 10 to 25. The highest slot number in the surveyed saves is 9, except for 262 and 263 in one *20.8.0* demo song. The slot layout of a *26.2* save is open.
 
 ## The 24 and 21 targets
 
@@ -75,7 +117,7 @@ The *26* crash was bisected in FL 21.2.3 with variants of the output. Each varia
 | every Gross Beat removed | stable |
 | wrapper chunk 2 flag byte restored from the source | crashes |
 | every playlist clip removed | stable |
-| clip offset 52 (per-clip pitch ratio, *25+*) reset to 1.0 | crashes |
+| clip offset 52 (clip gain) reset to 1.0 | crashes |
 | Gross Beat states replaced by an FL 21 save | crashes |
 | every Parametric EQ 2 removed | stable |
 | only the EQ 2 in front of a Gross Beat on insert 2 removed | stable |
@@ -88,7 +130,7 @@ The EQ 2 on insert 2 held offset 292 = 3. The crash needs audio through that EQ,
 | `0xC7` version / `0x9F` build | `25.x` / `26.x` | `"24.2.2.4597"` / 4597 | `"21.2.3.4004"` / 4004 |
 | `0xC8` registration | several forms | 10 bytes `20 00 20 00 20 00 20 00 00 00` | the same 10 bytes |
 | `0xA9` header event | 7 (*25*), 15 (*26*) | 5 | deleted |
-| deleted opcodes | present | `0x33 0x34 0x67 0x8E 0xAA 0xAB 0xAC 0xC0 0xFB 0xFC 0xFD` | the *24* set plus `0x30 0x31 0x32 0xA9` |
+| deleted opcodes | present | `0x33 0x34 0x67 0xAA 0xAB 0xAC 0xC0 0xFB 0xFC 0xFD` | the *24* set plus `0x30 0x31 0x32 0xA9` |
 | `0xD5` wrapper state version | 12 | 12 | 10 |
 | wrapper chunk 57 | present | kept | kept |
 | wrapper chunk 2 byte 12 | can set `0x01`, `0x10` | clear bit `0x01` | clear bits `0x11` |
@@ -98,43 +140,84 @@ The EQ 2 on insert 2 held offset 292 = 3. The crash needs audio through that EQ,
 | `0xE9` stretch scale (offset 64) | f64 | folded into the `0xD7` stretch time | folded into the `0xD7` stretch time |
 | clip fades (offsets 36 and 44) | native | native, no emulation | native, no emulation |
 | `0xEE` lane record | 70 bytes | 70 bytes | 66 bytes |
-| `0xEB` | 1 byte | padded to 127 bytes | padded to 127 bytes |
+| clip flags (offset 56) | `0x8008` on audio clips | only bits 0 and 1 kept | only bits 0 and 1 kept |
+| insert blocks | the inserts that exist | 127 | 127 |
+| `0xEB` | cut after the last route | padded to 127 bytes | padded to 127 bytes |
 | `0xE1` mixer table | base `0x7000` | 4697 records, base `0x2000` | 4697 records, base `0x2000` |
 | pattern time markers | present | kept | kept |
 
 Evidence notes:
 
-- Delete sets: each deleted opcode occurs in saves of a newer version and in no save of the target version. `0x30 0x31 0x32 0xA9` occur in *24.2* saves and in no *21.2* save. Survivors outside `FL20_KNOWN_OPS` and the layout's `known_extra_ops` stay and produce a warning. `0xA0` and `0xA1` occur in two *25.2* saves only; their meaning is unknown.
+- Delete sets: each deleted opcode occurs in saves of a newer version and in no save of the target version. `0x30 0x31 0x32 0xA9` occur in *24.2* saves and in no *21.2* save. Survivors outside `FL20_KNOWN_OPS` and the layout's `known_extra_ops` stay and produce a warning.
+- `0x8E` is the fine tune of a sampler in cents, a signed value after `0xC4`. Saves of *12.3*, *20.99.3000* and *26.1.6* hold it with the values -5, 5, 12, 41 and 100. Version 1.0.0 deleted it for the *24* and *21* targets, which moved a sample with 100 cents by a semitone.
+- Clip flags: *26* writes `0x8008` at offset 56 on audio clips where the *21* save of the same project holds 0. *21* saves hold 0 to 3 and *24* saves hold 0.
 - `0xC8`: 53 of 66 *24* saves hold the 10-byte stand-in form.
 - The 60-byte clip record is a prefix of the 80- and 88-byte records. Fade lengths at offsets 36 and 44 have the same meaning in all four versions.
 - The *20.8* end-trim reconcile and the fade emulation do not run for these targets. No evidence shows that *21* or *24* recompute stretched clip lengths at load. This is an open question.
 - Some *25* and *26* saves hold wrapper state 10. The converter keeps that value.
-
-Native plugin states (leading `u32` / length):
-
-| plugin | 21 | 24 | 25 | 26 | rule |
-|---|---|---|---|---|---|
-| Fruity Compressor | 2 / 32 | 2 / 32 | 3 / 36 | 3 / 36 | 3 -> 2, drop the trailing `u32`; warn when it is nonzero |
-| Fruity Parametric EQ 2 | 7 | 8 | 8 | 8 | *21* only: rewrite the version word 8 -> 7, set offset 292 to 1 when it is not 0 or 1, keep the rest (load-tested) |
-| Gross Beat | 8 | 8 | 8 | 9 | 9 -> 8, the *20.0.5* rule |
-| FLEX | — | — | — | 1 / 2707 | carried unchanged, warned (the *26* rework) |
-
-EQ 2 offset 292 is a `u32` setting. All 71 corpus *21* states hold 0 or 1. *24* to *26* states also hold 3 (61 of 216 *24* states, 394 of 639 *26* states). FL 21.2.3 loads a 3 and saves it back unchanged, but the plugin crashes when it processes audio. The converter sets it to 1, the *21* value in 68 of 71 states, and warns. The meaning of the setting is not known; a truth pair of one *24* EQ 2 with that setting changed would name it. Offset 296 = 1 occurs in *26* states only, and FL 21 load-tested it without a fault; it is kept.
-
-The states named in `NATIVE_STABLE` (`convert24.rs`) hold the same leading `u32` and length in every corpus version that holds them, and pass through without a warning. Examples: Low Lifter 6 / 82 in *24* and *26*, EQUO equal in *20* and *25*, Fruity Reeverb equal in *21* and *24*. Every other native state passes through and is named in one warning. LuxeVerb, Distructor, Spreader, and Hyper Chorus have no cross-version evidence.
+- Full run: 457 different *25* and *26* projects through the *24*, *21* and *20* targets give 1,371 readable outputs and no failure.
 
 Plugin gates come from the release history of the official plugins. A missing effect is dropped from its slot with a warning. A missing generator stays, and the warning names it.
 
-- Missing in *24.2* (`MISSING_IN_FL24`): Emphasis, Emphasizer, FL Studio Mobile, FL Studio Mobile Rack, Fruity Slicer 2, Transmitter.
+- Missing in *24.2* (`MISSING_IN_FL24`): Emphasis, Emphasizer, FL Studio Mobile Rack, FL Studio Mobile Rack FX, Fruity Slicer 2, PitchHiker, Pressure, Transmitter, VFX Script. *26.2* added PitchHiker and Pressure.
 - Missing in *21.2* (`MISSING_IN_FL21`): the *24* list plus Kepler Exo, Low Lifter, Spreader, Transporter.
+- FL Studio Mobile is in *21.2* and *24.2*. It was on both lists by mistake.
 
 Open questions:
 
-- A load test in FL 24.
+- A load test in FL 24. The *24.2.2* on this machine is a trial, and a trial save scrambles its values.
 - The meaning of EQ 2 offset 292 (value 3 in *24+*), and whether 1 is the closest *21* value.
-- The meaning of `0xA0` and `0xA1`.
-- Whether *24* reads the *26* FLEX state.
-- Per-clip audio editing (*25*) and Stretch Pro (*20.9*): the survey found no field beyond the ones above.
+- The offsets of the clip pitch (*25.1*) and the clip pan (*26.1*). Offsets 60 and 72 are the candidates; they are 0 in all 494 *26* saves.
+- `0xF0`, a text event in the mixer of *25.1.0* saves only.
+- Stretch Pro (*20.9*): the survey found no field beyond the ones above.
+
+## Native plugin states
+
+`src/native.rs` holds two things for the *20.0.5*, *21.2.3* and *24.2.2* targets. The `FORMS_*` tables list the state forms that genuine saves of that version or older hold. A form is the leading `u32`, the length, or both. `older_form` rewrites a newer state to a listed form. A state with no listed form passes through and is named in one warning.
+
+Each rule rests on states of the same plugin in saves of different versions, most of them at default settings. The lost settings come from the release notes.
+
+| plugin | newer form | older form | rewrite | targets |
+|---|---|---|---|---|
+| BassDrum | tag `Kik2` at 8 | `Kik1` | rename the tag | all |
+| Drumaxx | tag `DMS5` at 8 | `DMS4` | rename the tag | all |
+| Fruity Compressor | 3 / 36 | 2 / 32 | cut the tail; warn when the sidechain input is set | all |
+| Fruity Granulizer | 7 / 428 | 5 / 60 | cut the tail | all |
+| Fruity NoteBook 2 | 1 | 0 | cut the last `u32` | all |
+| Fruity Slicer | 16 | 15 | cut the last 364 bytes | all |
+| Kepler | 36 parameters, 189 bytes | 34 parameters, 181 bytes | remove 169..177; warn when the LFO retrig phase is set | all |
+| Kepler | version 4 | version 3 | rewrite the version | *21*, *20* |
+| LuxeVerb | 9 / 211 | 8 / 169 | cut the tail; warn when the feedforward pitch mode is on | *24* |
+| LuxeVerb | 9 / 211 and 8 / 169 | 7 / 165 | cut the tail; warn when saturation is off | *21*, *20* |
+| FPC | chunk 5 before chunk 4 | no chunk 5 | remove the chunk | *21*, *20* |
+| Fruity Keyboard Controller | 3 / 554 | 2 / 553 | cut the link button | *21*, *20* |
+| Fruity Scratcher | 1001002 | 1001000 | cut the 6 bytes of the timecode setup | *21*, *20* |
+| Fruity Voltage Controller | 3 / 123 | 2 / 115 | cut the note colour setting | *21*, *20* |
+| MIDI Out | 7 / 383 | 6 / 383 | rewrite the version | *21*, *20* |
+| Fruity Parametric EQ 2 | 8 / 354 | 7 / 354 | rewrite the version, set offset 292 to 1 when it is not 0 or 1 (load-tested) | *21* |
+| Gross Beat | 9 | 8 | drop the last byte | all |
+| 3x Osc | 14 / 460 | 12 / 92 | cut the tail | *20* |
+| Fruit Kick | 1 / 400 | 0 / 32 | cut the tail | *20* |
+| Fruity Dance | 2 / 41 | 1 / 40 | cut the last byte | *20* |
+| Fruity DX10 | 2 / 460 | 1 / 92 | cut the tail | *20* |
+| Fruity Filter | 2 / 29 | 1 / 28 | cut the last byte | *20* |
+| Fruity Free Filter | 2 / 21 | 1 / 20 | cut the last byte | *20* |
+| Fruity WaveShaper | 4 | 2 | cut the last 2 bytes | *20* |
+
+- The 364-byte tail of the generators (Granulizer, Slicer, 3x Osc, DX10) is a copy of the five `0xDA` envelopes of the channel. The channel keeps its own `0xDA` events.
+- MIDI Out 7 adds a "Note off" setting inside the same 383 bytes. Its offset is unknown, so the converter keeps the bytes.
+- FLEX is 1 / 2707 in every save from *20.99* to *26.1.6*. An earlier version of this file named it a *26* form.
+- EQ 2 offset 292 is a `u32` setting. All 71 corpus *21* states hold 0 or 1. *24* to *26* states also hold 3 (61 of 216 *24* states, 394 of 639 *26* states). FL 21.2.3 loads a 3 and saves it back unchanged, but the plugin crashes when it processes audio. The converter sets it to 1, the *21* value in 68 of 71 states, and warns. The meaning of the setting is not known; a truth pair of one *24* EQ 2 with that setting changed would name it. Offset 296 = 1 occurs in *26* states only, and FL 21 load-tested it without a fault; it is kept.
+
+Five rows of `FORMS_FL24` have no save from *24.2.2* or older. They rest on the release notes, and for Scratcher also on a constant in the *24.2.2* plugin file:
+
+| row | release note | build |
+|---|---|---|
+| Fruity Keyboard Controller 3 | 13106, link button | *21.2.99* beta 1 |
+| MIDI Out 7 | 16927 and 16993, note off value | *21.2.99* beta 1 |
+| LuxeVerb 8 | 17418, saturation switch | *2024.2* beta 1 |
+| Fruity Voltage Controller 3 | 7684, note colour | *2024.2* beta 1 |
+| Fruity Scratcher 1001002 | 12603, timecode vinyl | *2024.2* beta 3 |
 
 ## 0xD7 sampler stretch time
 
@@ -168,11 +251,13 @@ Where the window is too long, *20.8* lengthens the clip, and the converter rewri
 
 ## Clip fades (21+) and the channel-volume emulation
 
-The 80-byte clip record tail (*25*): u32 clip uid at 32, f32 fade-in ms at 36, f32 fade-out ms at 44, f32 gain at 52, u32 fade flags at 56, and f64 stretch scale at 64. Offsets 24-31 keep the v20 trim meaning.
+The 80-byte clip record tail (*25*): u32 clip uid at 32, f32 fade-in ms at 36, f32 fade-out ms at 44, f32 gain at 52, u32 flags at 56, and f64 stretch scale at 64. *26* adds an f32 0 at 72 and a `u32` -1 at 76. Offsets 24-31 keep the v20 trim meaning.
 
 *26.1.6* also writes a fade time into the record of an automation clip (channel kind 5). One sample: an automation clip carried the same 3468.75 ms fade-out as the audio clip beside it. The converter emulates no fade there.
 
-Offsets 40 and 48 hold an f32 curve value for the fade-in and the fade-out. The value is 0 in most surveyed *26.1* clips. Nonzero samples: -0.389, -0.595, -13.827, 28.091, -1363.095. Five *26.1.6* saves of one clip with the curve handle moved give 2672339.25, -2672339.25, -3.2987, 115.4142 and 2.2888, so the handle limits are ±2672339.25. In the fourth save the gain at offset 52 is 0.2661; the other four hold 1.0. The converter does not emulate the gain. The unit and the curve formula are open. One sample: -1363.095 on a 3468.75 ms fade-out draws a fast early drop, near silence at half the fade. The converter ignores both values and writes the tension 0 shape.
+Offsets 40 and 48 hold an f32 curve value for the fade-in and the fade-out. The value is 0 in most surveyed *26.1* clips. Nonzero samples: -0.389, -0.595, -13.827, 28.091, -1363.095. Five *26.1.6* saves of one clip with the curve handle moved give 2672339.25, -2672339.25, -3.2987, 115.4142 and 2.2888, so the handle limits are ±2672339.25. In the fourth save the gain at offset 52 is 0.2661; the other four hold 1.0. The unit and the curve formula are open. One sample: -1363.095 on a 3468.75 ms fade-out draws a fast early drop, near silence at half the fade. The converter ignores both values and writes the tension 0 shape.
+
+The *20* targets have no clip gain. The converter plays the clip at 100 % and warns with the number of audio clips that lose a gain. This is a common loss: 94 of 494 *26* saves have such clips, 1,181 in total. An emulation is open: one copy of the channel per gain, with the gain in the channel volume.
 
 v20 has no fade fields. The converter emulates each distinct (channel, length, fade-in, fade-out) clip shape with one automation channel linked to the audio channel's volume, plus one playlist clip per faded instance on a free lane. All template bytes come from a genuine *20.8.4.2576* save of exactly this construction:
 
@@ -217,13 +302,14 @@ The tool writes this layout. The rules come from one truth set: a project saved 
 | Fruity Wrapper chunk 53 and every other chunk | any | any | pass through; never resize |
 | Fruity Limiter `0xD5` | version 7, 169 bytes | version 6, 168 bytes | rewrite the version, drop the last byte |
 | Fruity Delay 2 / Delay 3 / Fruity Parametric EQ `0xD5` | 32 / 108 / 116 bytes | identical | pass through |
+| native plugin `0xD5` with a rule | newer form | older form | rewrite (see "Native plugin states") |
 | other native plugin `0xD5` | any | unknown | pass through byte-exact and warn |
 
-The deleted set is `0x26 0x27 0x28`. The *20.8* stage already removes `0x29 0x2A 0x2B 0x2C 0x2F 0xA5 0xA6 0xA7 0xF2 0xF3`.
+The deleted set is `0x26 0x27 0x28 0x9D 0x9E 0xA4`. Three genuine *20.0.5.681* saves hold `0x9D` and `0x9E` (both -1) in their pattern blocks, and none holds `0xA4`. The truth save holds none of the three, and *20.0.5* loads both forms. The *20.8* stage already removes `0x29 0x2A 0x2B 0x2C 0x2F 0xA5 0xA6 0xA7 0xF2 0xF3`.
 
 The `0xD7` tail that the truncation drops is constant: zeros, then the f64 0.5 at offset 160 of the 168-byte *21* form. The `0xEE` tail that the truncation drops is four zero bytes.
 
-A source already at major 20 (a *20.8* save) skips the 20.8 stage and takes the post-pass only, because a genuine *20.8* save holds none of the post-*20.8* events. *20.9* saves are untested.
+A *20.1* to *20.8* save skips the 20.8 stage and takes the post-pass only, because a genuine *20.8* save holds none of the post-*20.8* events. A *20.9* or *20.99* save takes both stages (see "Version and structure are independent").
 
 *20.0.5* wrote only 33 lane records, indexes 1..33. That count is a property of the session, not of the format, and it is not derivable from the project. *21* accepted the 33-record file, and *20.0.5* accepts the 500 records the converter writes.
 
@@ -326,6 +412,19 @@ The `0xE9` lane field is `laneCount - 1 - lane`. The lane count is 500 from *20*
 
 The program's loaders select nothing from the claimed `0xC7` version. *24* rejects 66-byte lane records in a file that claims *21*, and accepts 70-byte lanes in the same file. A converter must rewrite structures, not headers.
 
+Some saves carry the number of one major version and the structures of the next one. `Flp::layout_major` maps them. The demo songs that FL ships are saves of this kind.
+
+| claimed version | structures | evidence |
+|---|---|---|
+| *20.9.0* | *21* in part | 4 saves: `0xD7` of 168 bytes, `0xA5` and `0xA6` present; none holds a clip |
+| *20.99.3000* | *21* | 65 saves with 60-byte clip records |
+| *21.2.99* | *21*, with some newer plugin states | 2 saves; the *26* preset of Parametric EQ 2 is a state 8 from this version |
+| *24.2.99* | *25* | 6 saves: 80-byte clip records, `0x68` routes, the short mixer |
+
+Before this rule, the *20* target read a *20.99.3000* playlist with a 32-byte record width and wrote a broken one.
+
+Every clip record of every version holds 20480 at offset 4. `info::clip_record_size` uses it to find the record width, because a length such as 480 fits 32-, 60- and 80-byte records.
+
 ## Hostile bitmaps (BMP palette overflow)
 
 FL 12.5.0.59 to 26.1.7.5654 read a DIB palette with a signed cap. A `biClrUsed` with bit 31 set skips the 256-entry cap. The reader then copies `(biClrUsed * 4) mod 2^32` bytes into a 1 KiB stack buffer. FL 26.2 fixed the compare (`jle` to `jbe`) and zero-extends the length. Source: https://zll.la/posts/fl-rce/ (the write-up credits easyflp research).
@@ -343,4 +442,4 @@ Rule, in `src/bitmap.rs`: in every blob event, find `BM` followed by a DIB heade
 ## Safety gates
 
 - The parser must reproduce the input byte-exact (`serialize(parse(x)) == x`) before the convert button enables. This proves no event was misread.
-- Events that survive conversion but are outside the known *20.8* opcode set are reported as warnings, never deleted silently. The *20.0.5* gate is the same set minus `0x26 0x27 0x28`. The 10 profile applies the same gate against the *10.0.9* opcode set.
+- Events that survive conversion but are outside the known *20.8* opcode set are reported as warnings, never deleted silently. The *20.0.5* gate uses the same set after its own deletions. The 10 profile applies the same gate against the *10.0.9* opcode set.

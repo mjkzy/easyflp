@@ -57,7 +57,11 @@ pub fn kind_name(kind: u8) -> &'static str {
     }
 }
 
-pub fn clip_record_size(major: u32, playlist_len: usize) -> Option<usize> {
+/* 20480, at offset 4 of every clip record in every version. it tells the record width when the
+   blob length fits more than one. */
+const PATTERN_BASE: [u8; 2] = 20480u16.to_le_bytes();
+
+pub fn clip_record_size(major: u32, playlist: &[u8]) -> Option<usize> {
     let claimed: usize = if major >= 26 {
         88
     } else if major >= 25 {
@@ -67,10 +71,10 @@ pub fn clip_record_size(major: u32, playlist_len: usize) -> Option<usize> {
     } else {
         32
     };
-    if playlist_len == 0 || playlist_len % claimed == 0 {
-        return Some(claimed);
-    }
-    [88usize, 80, 60, 32].iter().copied().find(|s| playlist_len % s == 0)
+    let widths = [claimed, 88, 80, 60, 32];
+    let mut fitting = widths.into_iter().filter(|width| playlist.len() % width == 0);
+    let marked = |width: &usize| playlist.chunks_exact(*width).all(|r| r[4..6] == PATTERN_BASE);
+    fitting.clone().find(marked).or_else(|| fitting.next())
 }
 
 fn wrapper_name(blob: &[u8]) -> Option<String> {
@@ -126,7 +130,7 @@ fn close_slot(
 pub fn extract(flp: &Flp) -> ProjectInfo {
     let mut info = ProjectInfo {
         version: flp.version().unwrap_or_else(|| "unknown".into()),
-        major: flp.version_major().unwrap_or(0),
+        major: flp.layout_major().unwrap_or(0),
         minor: flp.version_minor().unwrap_or(0),
         build: None,
         title: String::new(),
@@ -309,7 +313,7 @@ pub fn extract(flp: &Flp) -> ProjectInfo {
             }
             op::PLAYLIST => {
                 if let Some(b) = ev.blob() {
-                    let size = clip_record_size(info.major, b.len());
+                    let size = clip_record_size(info.major, b);
                     info.clip_record_size = info.clip_record_size.or(size);
                     if let Some(s) = size {
                         for rec in b.chunks_exact(s) {

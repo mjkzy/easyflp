@@ -22,24 +22,30 @@ const FL20_REGISTRATION: [u8; 50] = [
 /* opcodes 20.8 never writes. derived by byte-diffing the same project saved by 20.8.4 and 25.1.4,
    plus 0xAC (25's fixed-3-byte event). 0x68 is absent on purpose: it converts to 0x16 before
    deletion would apply. 0xD8 was here until two genuine 20.8.4.2576 saves proved it is a
-   v20-era event (see FORMAT.md). */
-const POST_FL20_OPS: [u8; 28] = [
-    0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x65, 0x67, 0xA5,
-    0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xAB, 0xAC, 0xC0, 0xF2, 0xF3, 0xFB, 0xFC, 0xFD,
+   v20-era event (see FORMAT.md). 0x1A and 0xA0 to 0xA2 hold the pattern loops; the oldest saves
+   with them are 20.99.3000. */
+const POST_FL20_OPS: [u8; 32] = [
+    0x1A, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x65, 0x67,
+    0xA0, 0xA1, 0xA2, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xAB, 0xAC, 0xC0, 0xF2, 0xF3, 0xFB,
+    0xFC, 0xFD,
 ];
+const PATTERN_LOOP: u8 = 0x1A;
+const CHANNEL_LOOP: u8 = 0xA0;
 
 /* every opcode observed in a 20.8 save, plus 20-era events our truth file happens not to use
-   (0x5F insert icon, 0x87 sampler root note, 0x95/0xCC insert colour+name, 0xC1 pattern name,
-   0xEF lane name, 0xD0 legacy notes). leftovers outside this set are reported, never deleted. */
-pub const FL20_KNOWN_OPS: [u8; 104] = [
-    0x00, 0x09, 0x0A, 0x0B, 0x11, 0x12, 0x14, 0x15, 0x16, 0x17, 0x1C, 0x1D, 0x1E, 0x1F, 0x20,
-    0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x40, 0x41, 0x43, 0x45, 0x46, 0x47, 0x4A,
-    0x4B, 0x4C, 0x50, 0x53, 0x55, 0x56, 0x59, 0x5F, 0x61, 0x62, 0x63, 0x64, 0x80, 0x83, 0x84,
-    0x85, 0x87, 0x8A, 0x8B, 0x8F, 0x90, 0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x9A, 0x9B, 0x9C,
-    0x9D, 0x9E, 0x9F, 0xA4,
-    0xC1, 0xC2, 0xC3, 0xC4, 0xC5, 0xC7, 0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD, 0xCE, 0xCF, 0xD0,
-    0xD1, 0xD4, 0xD5, 0xD7, 0xD8, 0xD9, 0xDA, 0xDB, 0xDD, 0xDF, 0xE0, 0xE1, 0xE2, 0xE3, 0xE4,
-    0xE5, 0xE7, 0xE9, 0xEA, 0xEB, 0xEC, 0xED, 0xEE, 0xEF, 0xF1,
+   (0x0F channel zip flag, 0x19 and 0x48 pattern fields, 0x5E layer child, 0x5F insert icon, 0x87
+   and 0x8E sampler root note and fine tune, 0x95/0xCC insert colour+name, 0xC1 pattern name, 0xD2
+   TS404 parameters, 0xE6 input name, 0xEF lane name, 0xD0 legacy notes). leftovers outside this
+   set are reported, never deleted. */
+pub const FL20_KNOWN_OPS: [u8; 111] = [
+    0x00, 0x09, 0x0A, 0x0B, 0x0F, 0x11, 0x12, 0x14, 0x15, 0x16, 0x17, 0x19, 0x1C, 0x1D, 0x1E,
+    0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x40, 0x41, 0x43, 0x45, 0x46,
+    0x47, 0x48, 0x4A, 0x4B, 0x4C, 0x50, 0x53, 0x55, 0x56, 0x59, 0x5E, 0x5F, 0x61, 0x62, 0x63,
+    0x64, 0x80, 0x83, 0x84, 0x85, 0x87, 0x8A, 0x8B, 0x8E, 0x8F, 0x90, 0x91, 0x92, 0x93, 0x94,
+    0x95, 0x96, 0x9A, 0x9B, 0x9C, 0x9D, 0x9E, 0x9F, 0xA4, 0xC1, 0xC2, 0xC3, 0xC4, 0xC5, 0xC7,
+    0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD, 0xCE, 0xCF, 0xD0, 0xD1, 0xD2, 0xD4, 0xD5, 0xD7, 0xD8,
+    0xD9, 0xDA, 0xDB, 0xDD, 0xDF, 0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE9, 0xEA,
+    0xEB, 0xEC, 0xED, 0xEE, 0xEF, 0xF1,
 ];
 
 /* the structural differences between the stream a 25/26 save holds and the stream an older
@@ -89,20 +95,21 @@ pub const FL208: Layout = Layout {
 const REGISTRATION_STAND_IN: [u8; 10] = [0x20, 0x00, 0x20, 0x00, 0x20, 0x00, 0x20, 0x00, 0x00, 0x00];
 
 /* opcodes that 25.x and 26.x saves hold and that no 24.2 save in the corpus holds. */
-const POST_FL24_OPS: [u8; 11] = [0x33, 0x34, 0x67, 0x8E, 0xAA, 0xAB, 0xAC, 0xC0, 0xFB, 0xFC, 0xFD];
+const POST_FL24_OPS: [u8; 10] = [0x33, 0x34, 0x67, 0xAA, 0xAB, 0xAC, 0xC0, 0xFB, 0xFC, 0xFD];
 
 /* the POST_FL24_OPS set plus the opcodes that 24.2 saves hold and no 21.2.3 save holds. */
-const POST_FL21_OPS: [u8; 15] = [
-    0x30, 0x31, 0x32, 0x33, 0x34, 0x67, 0x8E, 0xA9, 0xAA, 0xAB, 0xAC, 0xC0, 0xFB, 0xFC, 0xFD,
+const POST_FL21_OPS: [u8; 14] = [
+    0x30, 0x31, 0x32, 0x33, 0x34, 0x67, 0xA9, 0xAA, 0xAB, 0xAC, 0xC0, 0xFB, 0xFC, 0xFD,
 ];
 
-const FL24_EXTRA_OPS: [u8; 18] = [
-    0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x65, 0xA5, 0xA6, 0xA7, 0xA8,
-    0xA9, 0xF2, 0xF3,
+const FL24_EXTRA_OPS: [u8; 22] = [
+    0x1A, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x65, 0xA0, 0xA1, 0xA2,
+    0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xF2, 0xF3,
 ];
 
-const FL21_EXTRA_OPS: [u8; 14] = [
-    0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x65, 0xA5, 0xA6, 0xA7, 0xA8, 0xF2, 0xF3,
+const FL21_EXTRA_OPS: [u8; 18] = [
+    0x1A, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x65, 0xA0, 0xA1, 0xA2, 0xA5, 0xA6, 0xA7,
+    0xA8, 0xF2, 0xF3,
 ];
 
 pub const FL24_VERSION: &str = "24.2.2.4597";
@@ -157,10 +164,79 @@ struct MixerParams {
     verbatim: Vec<Vec<u8>>,
 }
 
+/* older versions read the insert blocks by position and always write 127: master, inserts 1 to
+   125, current. 25 and 26 write only the inserts that exist (up to 500), with current as the last
+   block. without a fit, the current block lands on the first missing insert, and that insert loses
+   its route to the master. */
+const MIXER_BLOCKS: usize = 127;
+const LAST_INSERT: u16 = 125;
+const CURRENT_STRIP: u16 = 126;
+const CURRENT_STRIP_FL25: u16 = 501;
+const INSERT_END: u8 = 0x93;
+
+struct MixerFit {
+    missing: usize,
+    dropped: usize,
+    excess: std::ops::Range<usize>,
+    current: usize,
+}
+
+fn fit_mixer(src: &Flp) -> Option<MixerFit> {
+    let first = src.events.iter().position(|e| e.op == op::INSERT_FLAGS)?;
+    let ends: Vec<usize> =
+        (first..src.events.len()).filter(|&i| src.events[i].op == INSERT_END).collect();
+    if src.is_mixer_preset() || ends.len() < 2 {
+        return None;
+    }
+    let current = ends[ends.len() - 2] + 1;
+    Some(MixerFit {
+        missing: MIXER_BLOCKS.saturating_sub(ends.len()),
+        dropped: ends.len().saturating_sub(MIXER_BLOCKS),
+        excess: ends[ends.len().min(MIXER_BLOCKS) - 2] + 1..current,
+        current,
+    })
+}
+
+/* the block of an unused insert, equal in genuine saves from 20.0.5 to 26.1.6. */
+fn unused_insert(layout: &Layout) -> Vec<Event> {
+    let mut flags = vec![0u8; 12];
+    flags[4] = 0x4C;
+    let mut routes = vec![0u8; MIXER_BLOCKS];
+    routes[0] = 1;
+    let mut block = vec![
+        Event { op: 0x2A, payload: Payload::U8(0) },
+        Event { op: op::INSERT_FLAGS, payload: Payload::Blob(flags) },
+    ];
+    block.extend((0..10).map(|slot| Event { op: op::SLOT_CLOSE, payload: Payload::U16(slot) }));
+    block.extend([
+        Event { op: op::ROUTE_TABLE, payload: Payload::Blob(routes) },
+        Event { op: 0xA5, payload: Payload::U32(3) },
+        Event { op: 0xA6, payload: Payload::U32(1) },
+        Event { op: 0x31, payload: Payload::U8(0) },
+        Event { op: 0x9A, payload: Payload::U32(u32::MAX) },
+        Event { op: INSERT_END, payload: Payload::U32(u32::MAX) },
+    ]);
+    block.retain(|e| !layout.delete_ops.contains(&e.op));
+    block
+}
+
+/* the strip that older versions use for a 0x7000-based target, None for an insert above 125. */
+fn strip_before_25(target: u16) -> Option<u16> {
+    match (target - 0x7000) >> 6 {
+        strip @ 0..=LAST_INSERT => Some(strip),
+        CURRENT_STRIP_FL25.. => Some(CURRENT_STRIP),
+        _ => None,
+    }
+}
+
 /* 25 rebases targets to 0x7000 (addressing the "current" strip as strip 501). every record is
    sorted into its 0x2000-based strip: canonical (strip, offset, pid) keys, duplicates and
    unrecognised records as extras appended after their strip, out-of-range targets verbatim. */
-fn collect_mixer_params(b: &[u8], rebased: &mut usize) -> MixerParams {
+fn collect_mixer_params(
+    b: &[u8],
+    rebased: &mut usize,
+    strip_of: impl Fn(u16) -> Option<u16>,
+) -> MixerParams {
     let mut p = MixerParams {
         existing: std::collections::BTreeMap::new(),
         extras: Vec::new(),
@@ -174,8 +250,9 @@ fn collect_mixer_params(b: &[u8], rebased: &mut usize) -> MixerParams {
             continue;
         }
         let (base, strip) = if tgt >= 0x7000 {
+            let Some(strip) = strip_of(tgt) else { continue };
             *rebased += 1;
-            (0x7000u16, ((tgt - 0x7000) >> 6).min(126))
+            (0x7000u16, strip)
         } else if tgt >= 0x2000 {
             (0x2000u16, ((tgt - 0x2000) >> 6).min(126))
         } else {
@@ -223,7 +300,7 @@ fn push_strip_params(p: &mut MixerParams, strip: u16, run: &[(u8, i32)], out: &m
    and a fixed pid run whose tail shortens on high strips. 25 drops the send/190 tail, so the
    table is rebuilt from scratch: source values where present, stock defaults elsewhere. */
 fn rebuild_mixer_params(b: &[u8], rebased: &mut usize) -> Vec<u8> {
-    let mut p = collect_mixer_params(b, rebased);
+    let mut p = collect_mixer_params(b, rebased, strip_before_25);
     let mut out = Vec::with_capacity(4697 * 12);
     push_mixer_param(0, 0x00, 0x4000, 12800, &mut out);
     out.extend(std::mem::take(&mut p.verbatim).into_iter().flatten());
@@ -238,7 +315,7 @@ fn rebuild_mixer_params(b: &[u8], rebased: &mut usize) -> Vec<u8> {
    to 26 writes this 32-record shape; the program ignores the strip index when it loads the
    preset. a full 4697-record table makes the program read strip 0's stock values instead. */
 fn rebuild_preset_mixer_params(b: &[u8], rebased: &mut usize) -> Vec<u8> {
-    let mut p = collect_mixer_params(b, rebased);
+    let mut p = collect_mixer_params(b, rebased, |tgt| Some(((tgt - 0x7000) >> 6).min(126)));
     let strips: Vec<u16> = {
         let mut s: Vec<u16> = p.existing.keys().map(|k| k.0).collect();
         s.dedup();
@@ -427,9 +504,15 @@ struct FadeGroup {
     fade_out_beats: f64,
 }
 
+const AUDIO_CHANNEL_KIND: u32 = 4;
 const AUTOMATION_CHANNEL_KIND: u32 = 5;
 const CLIP_FADE_IN_OFFSET: usize = 36;
 const CLIP_FADE_OUT_OFFSET: usize = 44;
+const CLIP_GAIN_OFFSET: usize = 52;
+const CLIP_FLAGS_OFFSET: usize = 56;
+/* 21 writes 0 to 3 in the clip flags and 24 writes 0. 25 and 26 add higher bits (0x8008 on most
+   audio clips), which a 21 save of the same project does not hold. */
+const CLIP_FLAGS_BEFORE_25: u32 = 3;
 const CLIP_STRETCH_SCALE_OFFSET: usize = 64;
 
 fn fade_time(bits: u32) -> Option<f32> {
@@ -450,6 +533,27 @@ fn clip_fade_bits(rec: &[u8]) -> (u32, u32) {
                 .unwrap(),
         ),
     )
+}
+
+fn has_clip_gain(rec: &[u8]) -> bool {
+    let gain = f32::from_le_bytes(rec[CLIP_GAIN_OFFSET..CLIP_GAIN_OFFSET + 4].try_into().unwrap());
+    (gain - 1.0).abs() > 0.01
+}
+
+fn audio_channels(src: &Flp) -> Vec<bool> {
+    let mut audio = Vec::new();
+    for event in &src.events {
+        match event.op {
+            op::CHANNEL_NEW => audio.push(false),
+            op::CHANNEL_KIND => {
+                if let Some(last) = audio.last_mut() {
+                    *last = event.value() == Some(AUDIO_CHANNEL_KIND);
+                }
+            }
+            _ => {}
+        }
+    }
+    audio
 }
 
 fn clip_stretch_scale(rec: &[u8], clip_size: usize) -> Option<f64> {
@@ -1092,22 +1196,21 @@ pub fn to_fl208(src: &Flp) -> Result<Outcome, String> {
 pub fn retarget(src: &Flp, layout: &Layout) -> Result<Outcome, String> {
     let version = src.version().ok_or("file has no version event (0xC7)")?;
     let major = src
-        .version_major()
+        .layout_major()
         .ok_or_else(|| format!("cannot parse version \"{version}\""))?;
     if major <= layout.major {
         return Err(format!("already v{version}, nothing to convert"));
     }
     let label = layout.label;
 
-    let playlist_len = src
+    let playlist = src
         .events
         .iter()
         .filter(|e| e.op == op::PLAYLIST)
         .filter_map(|e| e.blob())
-        .map(|b| b.len())
-        .find(|&l| l > 0)
-        .unwrap_or(0);
-    let clip_size = info::clip_record_size(major, playlist_len)
+        .find(|b| !b.is_empty())
+        .unwrap_or(&[]);
+    let clip_size = info::clip_record_size(major, playlist)
         .ok_or("playlist blob length matches no known clip record size")?;
 
     let split = split_stretch_channels(src, clip_size);
@@ -1150,11 +1253,14 @@ pub fn retarget(src: &Flp, layout: &Layout) -> Result<Outcome, String> {
 
     let mut chan_idx = 0usize;
     let mut deleted = 0usize;
+    let mut loops_lost = 0usize;
     let mut routes_converted = 0usize;
     let mut routes_dropped = 0usize;
     let mut markers = 0usize;
     let mut d7_truncated = 0usize;
     let mut clips_converted = 0usize;
+    let mut clip_flags_cleared = 0usize;
+    let mut clip_gains_lost = 0usize;
     let mut lanes_truncated = 0usize;
     let mut tables_expanded = 0usize;
     let mut params_rebased = 0usize;
@@ -1173,8 +1279,19 @@ pub fn retarget(src: &Flp, layout: &Layout) -> Result<Outcome, String> {
     let mut in_marker_run = false;
     let mut current_channel = None;
     let mut current_plugin = String::new();
+    let mixer = fit_mixer(src);
+    let audio = audio_channels(src);
 
-    for ev in &src.events {
+    for (index, ev) in src.events.iter().enumerate() {
+        if let Some(fit) = &mixer {
+            if fit.excess.contains(&index) {
+                continue;
+            }
+            if index == fit.current && fit.missing > 0 {
+                let block = unused_insert(layout);
+                out.extend((0..fit.missing).flat_map(|_| block.iter().cloned()));
+            }
+        }
         if ev.op == op::CHANNEL_NEW && !links_inserted {
             links_inserted = true;
             for g in &fade_groups {
@@ -1227,7 +1344,10 @@ pub fn retarget(src: &Flp, layout: &Layout) -> Result<Outcome, String> {
             }
         }
         match ev.op {
-            o if layout.delete_ops.contains(&o) => deleted += 1,
+            o if layout.delete_ops.contains(&o) => {
+                deleted += 1;
+                loops_lost += usize::from(o == PATTERN_LOOP || o == CHANNEL_LOOP);
+            }
             /* 26 writes a second 0xAC in the project header, followed by a 0x00 (channel enabled)
                event that precedes every channel. 20.8 writes 0x00 inside channel blocks only. */
             0x00 if chan_idx == 0 => deleted += 1,
@@ -1240,8 +1360,11 @@ pub fn retarget(src: &Flp, layout: &Layout) -> Result<Outcome, String> {
                 if channel_has_16[chan_idx] {
                     routes_dropped += 1;
                 } else {
-                    let v = ev.value().unwrap_or(0).min(255) as u8;
-                    out.push(Event { op: op::CHANNEL_ROUTE, payload: Payload::U8(v) });
+                    let route = match ev.value().unwrap_or(0) as u16 {
+                        CURRENT_STRIP..CURRENT_STRIP_FL25 => 0,
+                        route => route.min(255) as u8,
+                    };
+                    out.push(Event { op: op::CHANNEL_ROUTE, payload: Payload::U8(route) });
                     routes_converted += 1;
                 }
             }
@@ -1322,6 +1445,21 @@ pub fn retarget(src: &Flp, layout: &Layout) -> Result<Outcome, String> {
                         let chan = u16::from_le_bytes([rec[6], rec[7]]);
                         let mut converted = rec[..layout.clip_size].to_vec();
                         converted[8..12].copy_from_slice(&len.to_le_bytes());
+                        if layout.clip_size <= CLIP_GAIN_OFFSET
+                            && audio.get(usize::from(chan)) == Some(&true)
+                            && has_clip_gain(rec)
+                        {
+                            clip_gains_lost += 1;
+                        }
+                        if let Some(field) =
+                            converted.get_mut(CLIP_FLAGS_OFFSET..CLIP_FLAGS_OFFSET + 4)
+                        {
+                            let flags = u32::from_le_bytes((&*field).try_into().unwrap());
+                            if flags > CLIP_FLAGS_BEFORE_25 {
+                                field.copy_from_slice(&(flags & CLIP_FLAGS_BEFORE_25).to_le_bytes());
+                                clip_flags_cleared += 1;
+                            }
+                        }
                         if let (Some(tick), Some(ratio)) = (
                             tick_ms,
                             end_trim_ratios.get(usize::from(chan)).copied().flatten(),
@@ -1383,10 +1521,10 @@ pub fn retarget(src: &Flp, layout: &Layout) -> Result<Outcome, String> {
             }
             op::ROUTE_TABLE => {
                 let b = ev.blob().ok_or("0xEB without blob payload")?;
-                if b.len() < 127 {
+                if b.len() != MIXER_BLOCKS {
                     tables_expanded += 1;
-                    let mut nb = b.to_vec();
-                    nb.resize(127, 0);
+                    let mut nb = b[..b.len().min(usize::from(CURRENT_STRIP))].to_vec();
+                    nb.resize(MIXER_BLOCKS, 0);
                     out.push(Event { op: op::ROUTE_TABLE, payload: Payload::Blob(nb) });
                 } else {
                     out.push(ev.clone());
@@ -1411,19 +1549,24 @@ pub fn retarget(src: &Flp, layout: &Layout) -> Result<Outcome, String> {
                 }
             }
             0xD8 => {
-                let mut nb = ev.blob().ok_or("0xD8 without blob payload")?.to_vec();
-                if nb.len() % 12 == 0 {
-                    for rec in nb.chunks_exact_mut(12) {
+                let b = ev.blob().ok_or("0xD8 without blob payload")?;
+                let mut nb = Vec::with_capacity(b.len());
+                if b.len() % 12 == 0 {
+                    for rec in b.chunks_exact(12) {
                         let tgt = u16::from_le_bytes([rec[6], rec[7]]);
-                        if tgt >= 0x7000 {
-                            let strip = ((tgt - 0x7000) >> 6).min(126);
+                        if tgt < 0x7000 {
+                            nb.extend_from_slice(rec);
+                        } else if let Some(strip) = strip_before_25(tgt) {
                             let off = (tgt - 0x7000) & 0x3F;
                             let nt = 0x2000 + strip * 0x40 + off;
-                            rec[6..8].copy_from_slice(&nt.to_le_bytes());
+                            nb.extend_from_slice(&rec[..6]);
+                            nb.extend_from_slice(&nt.to_le_bytes());
+                            nb.extend_from_slice(&rec[8..]);
                             controls_rebased += 1;
                         }
                     }
                 } else {
+                    nb.extend_from_slice(b);
                     warnings.push(format!(
                         "control table of {} bytes left unchanged (not a multiple of 12)",
                         nb.len()
@@ -1447,7 +1590,7 @@ pub fn retarget(src: &Flp, layout: &Layout) -> Result<Outcome, String> {
                     0
                 };
                 if tgt >= 0x7000 {
-                    let strip = ((tgt - 0x7000) >> 6).min(126);
+                    let Some(strip) = strip_before_25(tgt) else { continue };
                     let off = (tgt - 0x7000) & 0x3F;
                     let nt = 0x2000 + strip * 0x40 + off;
                     let mut nb = b.to_vec();
@@ -1486,10 +1629,37 @@ pub fn retarget(src: &Flp, layout: &Layout) -> Result<Outcome, String> {
         &mut notes,
     );
     push(
+        clip_flags_cleared,
+        format!("cleared the clip flag bits newer than {label} on {clip_flags_cleared} clips"),
+        &mut notes,
+    );
+    if loops_lost > 0 {
+        let s = if loops_lost == 1 { "" } else { "s" };
+        warnings.push(format!("{loops_lost} pattern loop{s} lost, not in {label}"));
+    }
+    if clip_gains_lost > 0 {
+        let s = if clip_gains_lost == 1 { "" } else { "s" };
+        warnings.push(format!("clip gain lost on {clip_gains_lost} audio clip{s}, not in {label}"));
+    }
+    push(
         lanes_truncated,
         format!("truncated {lanes_truncated} lane records 70 -> {} bytes", layout.lane_len),
         &mut notes,
     );
+    if let Some(fit) = &mixer {
+        push(
+            fit.missing,
+            format!("added {} unused mixer inserts, {label} always stores 125", fit.missing),
+            &mut notes,
+        );
+        if fit.dropped > 0 {
+            let s = if fit.dropped == 1 { "" } else { "s" };
+            warnings.push(format!(
+                "{} mixer insert{s} above 125 dropped, not in {label}, channels on them go to the master",
+                fit.dropped
+            ));
+        }
+    }
     push(
         tables_expanded,
         format!("expanded {tables_expanded} mixer route tables to 127 bytes"),
@@ -2180,6 +2350,203 @@ mod tests {
         assert_eq!(playlist_of(&outcome), source[..60]);
         assert_eq!(stretch_of(&outcome), 1536);
         assert_eq!(outcome.flp.version().as_deref(), Some(FL21_VERSION));
+    }
+
+    #[test]
+    fn clip_flags_keep_the_two_bits_older_targets_write() {
+        let mut playlist = Vec::new();
+        for flags in [0x8008u32, 0x4001, 2, 0] {
+            let mut rec = v25_clip(192, 0.0, 0.0, 1.0);
+            rec[CLIP_FLAGS_OFFSET..CLIP_FLAGS_OFFSET + 4].copy_from_slice(&flags.to_le_bytes());
+            playlist.extend_from_slice(&rec);
+        }
+        for layout in [&FL21, &FL24] {
+            let outcome = retarget(&source_flp(playlist.clone()), layout).unwrap();
+            let flags: Vec<u8> = playlist_of(&outcome)
+                .chunks_exact(60)
+                .flat_map(|rec| rec[CLIP_FLAGS_OFFSET..].to_vec())
+                .collect();
+            assert_eq!(flags, [0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]);
+            assert!(outcome.notes.iter().any(|n| n.ends_with("on 2 clips")));
+        }
+    }
+
+    fn at_version(version: &str, playlist: Vec<u8>) -> Flp {
+        let mut flp = source_flp(playlist);
+        flp.events[0].payload = Payload::Blob(format!("{version}\0").into_bytes());
+        flp
+    }
+
+    #[test]
+    fn beta_saves_are_read_by_the_structures_they_hold() {
+        for (version, major) in [
+            ("20.0.5.681", 20),
+            ("20.8.4.2576", 20),
+            ("20.9.0.2747", 21),
+            ("20.99.3000.3031", 21),
+            ("21.2.3.4004", 21),
+            ("21.2.99.4033", 24),
+            ("24.1.2.4430", 24),
+            ("24.2.99.4700", 25),
+            ("26.1.6.5639", 26),
+        ] {
+            assert_eq!(at_version(version, Vec::new()).layout_major(), Some(major), "{version}");
+        }
+
+        let mut clip = v25_clip(192, 0.0, 0.0, 1.0);
+        clip[4..6].copy_from_slice(&20480u16.to_le_bytes());
+        /* 8 records of 60 bytes are also 15 records of 32 and 6 of 80 */
+        let beta = at_version("20.99.3000.3031", clip[..60].repeat(8));
+        assert_eq!(playlist_of(&to_fl208(&beta).unwrap()), clip[..32].repeat(8));
+        assert!(retarget(&beta, &FL21).is_err());
+        let beta = at_version("24.2.99.4700", clip[..80].repeat(3));
+        assert_eq!(playlist_of(&retarget(&beta, &FL24).unwrap()), clip[..60].repeat(3));
+    }
+
+    #[test]
+    fn pattern_loops_stay_for_21_and_24_and_are_dropped_for_20() {
+        let mut flp = source_flp(v25_clip(192, 0.0, 0.0, 1.0));
+        let channel = flp.events.iter().position(|e| e.op == op::CHANNEL_NEW).unwrap();
+        flp.events.splice(channel..channel, [
+            Event { op: op::PATTERN_NEW, payload: Payload::U16(1) },
+            Event { op: CHANNEL_LOOP, payload: Payload::U32(0) },
+            Event { op: 0xA1, payload: Payload::U32(-3i32 as u32) },
+            Event { op: PATTERN_LOOP, payload: Payload::U8(1) },
+            Event { op: 0xA2, payload: Payload::U32(1) },
+        ]);
+        let loops = |o: &Outcome| {
+            o.flp.events.iter().filter(|e| [0x1A, 0xA0, 0xA1, 0xA2].contains(&e.op)).count()
+        };
+        let outcome = to_fl208(&flp).unwrap();
+        assert_eq!((loops(&outcome), outcome.warnings), (0, vec!["2 pattern loops lost, not in v20".into()]));
+        for layout in [&FL21, &FL24] {
+            let outcome = retarget(&flp, layout).unwrap();
+            assert_eq!((loops(&outcome), outcome.warnings.len()), (4, 0));
+        }
+    }
+
+    #[test]
+    fn a_lost_clip_gain_is_warned_about_on_audio_clips_only() {
+        let mut playlist = Vec::new();
+        for (item, gain) in [(0u16, 0.5f32), (0, 1.0), (0x5001, 0.5)] {
+            let mut rec = v25_clip(192, 0.0, 0.0, 1.0);
+            rec[6..8].copy_from_slice(&item.to_le_bytes());
+            rec[CLIP_GAIN_OFFSET..CLIP_GAIN_OFFSET + 4].copy_from_slice(&gain.to_le_bytes());
+            playlist.extend_from_slice(&rec);
+        }
+        let lost = |layout| retarget(&source_flp(playlist.clone()), layout).unwrap().warnings;
+        assert_eq!(lost(&FL208), ["clip gain lost on 1 audio clip, not in v20"]);
+        assert!(lost(&FL21).is_empty() && lost(&FL24).is_empty());
+    }
+
+    /* a 25+ mixer: master, inserts 1.., current. every insert goes to the master, current does not. */
+    fn dynamic_mixer(blocks: usize) -> Vec<Event> {
+        let mut events = Vec::new();
+        for block in 0..blocks {
+            let regular = block > 0 && block + 1 < blocks;
+            let mut flags = vec![0u8; 12];
+            flags[4] = if regular { 0x4C } else { 0x0C };
+            flags[8] = (block % 251) as u8;
+            events.extend([
+                Event { op: 0x2A, payload: Payload::U8(0) },
+                Event { op: op::INSERT_FLAGS, payload: Payload::Blob(flags) },
+                Event { op: op::SLOT_CLOSE, payload: Payload::U16(0) },
+                Event { op: op::ROUTE_TABLE, payload: Payload::Blob(vec![u8::from(regular)]) },
+                Event { op: 0x31, payload: Payload::U8(0) },
+                Event { op: INSERT_END, payload: Payload::U32(u32::MAX) },
+            ]);
+        }
+        events
+    }
+
+    fn insert_blocks(flp: &Flp) -> Vec<(u8, u8, Vec<u8>)> {
+        let blobs = |op: u8| flp.events.iter().filter(move |e| e.op == op).filter_map(Event::blob);
+        blobs(op::INSERT_FLAGS)
+            .zip(blobs(op::ROUTE_TABLE))
+            .map(|(flags, routes)| (flags[4], flags[8], routes.to_vec()))
+            .collect()
+    }
+
+    #[test]
+    fn a_short_mixer_grows_to_127_blocks_and_keeps_current_last() {
+        for layout in [&FL208, &FL21, &FL24] {
+            let mut flp = source_flp(v25_clip(192, 0.0, 0.0, 1.0));
+            flp.events.extend(dynamic_mixer(18));
+            let outcome = retarget(&flp, layout).unwrap();
+            let blocks = insert_blocks(&outcome.flp);
+            assert_eq!(blocks.len(), 127, "{}", layout.label);
+            assert!(blocks.iter().all(|(_, _, routes)| routes.len() == 127));
+            assert_eq!((blocks[16].0, blocks[16].1, blocks[16].2[0]), (0x4C, 16, 1));
+            assert!(blocks[17..126].iter().all(|b| (b.0, b.1, b.2[0]) == (0x4C, 0, 1)));
+            assert_eq!((blocks[126].0, blocks[126].1, blocks[126].2[0]), (0x0C, 17, 0));
+            let ends = outcome.flp.events.iter().filter(|e| e.op == INSERT_END).count();
+            assert_eq!(ends, 127, "{}", layout.label);
+            assert!(!outcome.flp.events.iter().any(|e| layout.delete_ops.contains(&e.op)));
+            assert!(outcome.warnings.is_empty(), "{:?}", outcome.warnings);
+        }
+    }
+
+    #[test]
+    fn inserts_above_125_are_dropped_with_everything_that_targets_them() {
+        let param = |strip: u16, pid: u8, value: i32| {
+            let mut rec = Vec::new();
+            push_mixer_param(pid, 0x1F, 0x7000 + strip * 0x40, value, &mut rec);
+            rec
+        };
+        let link = |strip: u16| {
+            let mut b = vec![0u8; 20];
+            b[10..12].copy_from_slice(&(0x7000 + strip * 0x40).to_le_bytes());
+            Event { op: op::AUTOMATION_LINK, payload: Payload::Blob(b) }
+        };
+        let mut flp = source_flp(v25_clip(192, 0.0, 0.0, 1.0));
+        let channel = flp.events.iter().position(|e| e.op == op::CHANNEL_NEW).unwrap();
+        let route = Event { op: op::CHANNEL_ROUTE_FL25, payload: Payload::U16(127) };
+        flp.events.insert(channel + 1, route);
+        flp.events.extend([link(125), link(127)]);
+        flp.events.extend(dynamic_mixer(130));
+        let table = [param(125, 192, 1), param(127, 192, 2), param(501, 192, 3)].concat();
+        flp.events.push(Event { op: op::MIXER_PARAMS, payload: Payload::Blob(table) });
+
+        let outcome = retarget(&flp, &FL21).unwrap();
+        let blocks = insert_blocks(&outcome.flp);
+        assert_eq!(blocks.len(), 127);
+        assert_eq!((blocks[125].1, blocks[126].0, blocks[126].1), (125, 0x0C, 129));
+        let find = |op: u8| outcome.flp.events.iter().filter(move |e| e.op == op);
+        assert_eq!(find(op::CHANNEL_ROUTE).next().and_then(Event::value), Some(0));
+        assert_eq!(find(op::AUTOMATION_LINK).count(), 1);
+        let table = find(op::MIXER_PARAMS).next().and_then(Event::blob).unwrap();
+        assert_eq!(table.len(), 4697 * 12);
+        let volume = |strip: u16| {
+            table
+                .chunks_exact(12)
+                .find(|r| r[4] == 192 && r[6..8] == (0x2000 + strip * 0x40).to_le_bytes())
+                .map(|r| i32::from_le_bytes(r[8..12].try_into().unwrap()))
+        };
+        assert_eq!((volume(125), volume(126)), (Some(1), Some(3)));
+        assert_eq!(
+            outcome.warnings,
+            ["3 mixer inserts above 125 dropped, not in v21, channels on them go to the master"]
+        );
+
+        flp.events[channel + 1].payload = Payload::U16(u16::MAX);
+        let outcome = retarget(&flp, &FL21).unwrap();
+        let route = outcome.flp.events.iter().find(|e| e.op == op::CHANNEL_ROUTE);
+        assert_eq!(route.and_then(Event::value), Some(255));
+    }
+
+    #[test]
+    fn sampler_fine_tune_survives_every_target() {
+        let mut flp = source_flp_with_stretch(v25_clip(192, 0.0, 0.0, 1.0), 1536.0);
+        let channel = flp.events.iter().position(|e| e.op == op::CHANNEL_NEW).unwrap();
+        flp.events.insert(channel + 1, Event { op: 0x8E, payload: Payload::U32(100) });
+        for layout in [&FL208, &FL21, &FL24] {
+            let outcome = retarget(&flp, layout).unwrap();
+            let kept = outcome.flp.events.iter().find(|e| e.op == 0x8E).map(|e| &e.payload);
+            assert!(matches!(kept, Some(Payload::U32(100))), "{}", layout.label);
+            assert!(!outcome.warnings.iter().any(|w| w.contains("0x8E")), "{}", layout.label);
+            let known = |o: &u8| FL20_KNOWN_OPS.contains(o) || layout.known_extra_ops.contains(o);
+            assert!(!layout.delete_ops.iter().any(known), "{}", layout.label);
+        }
     }
 
     #[test]

@@ -186,12 +186,26 @@ impl Flp {
             .map(asciiz)
     }
 
-    pub fn version_major(&self) -> Option<u32> {
-        self.version()?.split('.').next()?.parse().ok()
+    fn version_part(&self, index: usize) -> Option<u32> {
+        self.version()?.split('.').nth(index)?.parse().ok()
+    }
+
+    /* the major version whose structures the file holds. 20.9 and the betas of 21, 24 and 25
+       (20.99, 21.2.99, 24.2.99) carry the older number and write the structures of the next
+       major version. the demo songs that FL ships are beta saves. */
+    pub fn layout_major(&self) -> Option<u32> {
+        let major = self.version_part(0)?;
+        let part = |index| self.version_part(index).unwrap_or(0);
+        Some(match (major, part(1), part(2)) {
+            (20, 9.., _) => 21,
+            (21, 2, 99) => 24,
+            (24, 2, 99) => 25,
+            _ => major,
+        })
     }
 
     pub fn version_minor(&self) -> Option<u32> {
-        self.version()?.split('.').nth(1)?.parse().ok()
+        self.version_part(1)
     }
 }
 

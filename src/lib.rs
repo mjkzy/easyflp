@@ -5,6 +5,7 @@ pub mod convert200;
 pub mod convert24;
 pub mod flp;
 pub mod info;
+pub(crate) mod native;
 pub mod ops;
 pub mod package;
 pub(crate) mod wrapper;

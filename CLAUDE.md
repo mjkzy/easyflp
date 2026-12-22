@@ -18,7 +18,7 @@ Cargo lives at `%USERPROFILE%\.cargo\bin`. The `.bat` and `.sh` scripts add it t
 
 ```bash
 cargo build --release          # both binaries: target/release/easyflp(.exe) (GUI), easyflp-cli(.exe)
-cargo test                     # 39 unit tests in src/convert.rs, src/convert24.rs and src/bitmap.rs, about 20 s cold
+cargo test                     # 54 unit tests in src/convert*.rs, src/native.rs and src/bitmap.rs
 cargo test reconciles_wide     # one test by name substring
 cargo test convert::tests::    # the whole module
 build_and_run.bat              # kill the running GUI, build release, relaunch GUI (Windows)
@@ -62,13 +62,14 @@ parse -> roundtrip gate -> info::extract -> ops::convert_and_write
 parse -> roundtrip gate -> convert::retarget(src, &FL24 | &FL21) -> convert24 post-pass  (-> 24.2.2.4597 / 21.2.3.4004)
 ```
 
-- `to_fl208` is `retarget(src, &FL208)`. A `Layout` holds every structural difference of a target: version, delete set, clip size, `0xD7` and `0xEE` lengths, wrapper state version, stretch time type, pattern markers, fade emulation, end-trim reconcile. `convert24.rs` adds the plugin gates and native state rules of the 24 and 21 targets. Their evidence is a corpus survey, not truth pairs; see "The 24 and 21 targets" in `FORMAT.md`.
+- `to_fl208` is `retarget(src, &FL208)`. A `Layout` holds every structural difference of a target: version, delete set, clip size, `0xD7` and `0xEE` lengths, wrapper state version, stretch time type, pattern markers, fade emulation, end-trim reconcile. `fit_mixer` brings the mixer of a 25+ save to 127 insert blocks for every target. `convert24.rs` adds the plugin gates and native state rules of the 24 and 21 targets. Their evidence is a corpus survey, not truth pairs; see "The 24 and 21 targets" in `FORMAT.md`.
 
-- `to_fl208` is the heart. It deletes the post-20 opcode set, rewrites routing, clips, lanes, `0xE1` mixer tables, sampler stretch time, and emulates clip fades as volume automation. A source already at major 20 skips it.
+- `to_fl208` is the heart. It deletes the post-20 opcode set, rewrites routing, clips, lanes, `0xE1` mixer tables, sampler stretch time, and emulates clip fades as volume automation. A source with the 20 layout skips it. `Flp::layout_major` names the layout: 20.9 and the betas (20.99, 24.2.99) hold the structures of the next major version.
 - `to_fl200` and `to_fl10` are the public entries. Each returns `Outcome { flp, notes, warnings }`. Notes count what changed. Warnings name what could not be converted. Unknown events that survive are warned about, never deleted.
 - `src/ops.rs` is the single load/convert/write implementation. `src/cli.rs` and `src/gui/mod.rs` are thin callers. Never put conversion logic in either.
+- `src/native.rs` holds the native plugin state rules that the 20.0.5, 21 and 24 targets share: the `FORMS_*` tables of known state forms, and `older_form`, which rewrites a newer form.
 - `src/wrapper.rs` parses the Fruity Wrapper `0xD5` state (`u32 version`, then `(u32 id, u64 len, payload)` chunks). Both profiles use it.
-- `src/info.rs` extracts the viewer summary and owns `clip_record_size`, which infers the `0xE9` record width (32/60/80/88) from the claimed major version and the blob length.
+- `src/info.rs` extracts the viewer summary and owns `clip_record_size`, which infers the `0xE9` record width (32/60/80/88) from the claimed major version, the blob length, and the 20480 at offset 4 of every record.
 - `src/package.rs` carries a `.zip` through with only the `.flp` entry replaced. An entry that holds a hostile bitmap is rewritten; every other entry is copied raw.
 - `src/main.rs` starts the GUI (`gui::run`). `src/gui/mod.rs` is the whole mike-ui interface.
 - `src/bitmap.rs` finds and neutralizes BMP headers with a negative palette count. `ops::convert_and_write` runs it on every output.
@@ -79,10 +80,11 @@ parse -> roundtrip gate -> convert::retarget(src, &FL24 | &FL21) -> convert24 po
 |---|---|---|
 | `POST_FL20_OPS` | convert.rs | opcodes deleted on the way to 20.8 (empirical diff, see FORMAT.md) |
 | `FL20_KNOWN_OPS` | convert.rs | every opcode a 20.8 save may hold; survivors outside it become warnings |
-| `POST_FL200_OPS`, `FL200_EFFECTS`, `FL200_GENERATORS`, `NATIVE_UNCHANGED` | convert200.rs | 20.0.5 delete set and the plugin names 20.0.5 ships |
+| `POST_FL200_OPS`, `FL200_EFFECTS`, `FL200_GENERATORS` | convert200.rs | 20.0.5 delete set and the plugin names 20.0.5 ships |
 | `POST_FL10_OPS`, `FL10_KNOWN_OPS`, `FL10_EFFECTS`, `LEGACY_EFFECTS` | convert10.rs | the same for 10.0.9 |
 | `POST_FL24_OPS`, `POST_FL21_OPS`, `FL24_EXTRA_OPS`, `FL21_EXTRA_OPS` | convert.rs | delete sets and known-opcode additions of the `FL24` and `FL21` layouts |
-| `MISSING_IN_FL24`, `MISSING_IN_FL21`, `NATIVE_STABLE` | convert24.rs | plugin deny lists and the native states that are stable across versions |
+| `MISSING_IN_FL24`, `MISSING_IN_FL21` | convert24.rs | plugin deny lists |
+| `FORMS_FL20`, `FORMS_FL21`, `FORMS_FL24` | native.rs | native state forms that genuine saves of that version or older hold; a state outside them is named in a warning |
 
 Extend a delete set only with byte-level evidence from a real save. `0xD8` was once in `POST_FL20_OPS` and was wrong; two genuine 20.8 saves proved 20.8 writes it.
 
@@ -164,7 +166,7 @@ A new major version usually changes one or two things and keeps the rest byte-id
 
 ### Add a native plugin state rule
 
-Plugins fail in the target version in one of three ways: a hang, a reset to default, or silent corruption. Get the plugin's `0xD5` from the newer save and from a target-version save of the converted project (FL rewrites the state on save). Diff those two. The 20.0.5 form is usually the newer body truncated plus a version word rewritten. Add the mapping in `native_state_fl200` (or `native_state_fl10`), keep every other plugin byte-exact, and list it in `FORMAT.md`. Unknown native states pass through and are named in one warning; never clamp a leading `u32` you have not verified.
+Plugins fail in the target version in one of three ways: a hang, a reset to default, or silent corruption. Get the plugin's `0xD5` from the newer save and from a target-version save of the converted project (FL rewrites the state on save). Diff those two. The 20.0.5 form is usually the newer body truncated plus a version word rewritten. Add a rule for more than one target to `older_form` in `src/native.rs`, and add the older form to its `FORMS_*` table. A rule for one target stays in `native_state_fl200` or `native_state_fl10`. Keep every other plugin byte-exact, and list the rule in `FORMAT.md`. Unknown native states pass through and are named in one warning; never clamp a leading `u32` you have not verified.
 
 ## UI and design (binding)
 
@@ -213,5 +215,6 @@ The rules that are most easy to forget:
 - FL 20.8 recomputes stretched audio clip lengths at load from the trim window. End trims are reconciled per channel from an interval estimate; a point estimate is biased.
 - Pattern blocks in 21+ carry a default 4/4 time marker run. 20.8 keeps markers in the arrangement only. Drop the run in pattern blocks, keep it after `0xE9`.
 - FL 25 addresses the mixer current strip as 501; 20.8 as 126. `0xE1` and `0xE3` targets rebase from `0x7000` to `0x2000` with stride `0x40`.
+- A 25+ save holds only the inserts that exist, with "current" as the last block. Older loaders read 127 blocks by position. Without the unused inserts, "current" lands on the next insert, and that insert is silent.
 - A mixer preset (`FLhd` format `0x40`) holds one strip of 32 `0xE1` records. Rebuild that strip only; a full 4697-record table loads with strip 0 defaults.
 - Every FL 10 text event is ANSI, not UTF-16. The FL 10 channel name is `0xC0`, which is a different event in FL 25.
