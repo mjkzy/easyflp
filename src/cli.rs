@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use easyflp::convert200::plural;
 use easyflp::{info, ops};
 
 fn main() {
@@ -20,6 +21,7 @@ fn main() {
             let path = args.iter().skip(1).find(|a| !a.starts_with("--")).map(PathBuf::from);
             cmd_convert(path, target)
         }
+        Some("presets") => cmd_presets(args.get(1).map(PathBuf::from)),
         Some("clean") => cmd_convert(args.get(1).map(PathBuf::from), ops::Target::Clean),
         Some("gui") => cmd_gui(args.get(1)),
         Some(p) if PathBuf::from(p).exists() => cmd_gui(args.first()),
@@ -41,6 +43,7 @@ fn usage() {
     eprintln!("  easyflp-cli convert --fl21 <file>                 write <name>_easy21 (v21.2.3) from a v24/v25/v26 save");
     eprintln!("  easyflp-cli convert --fl10 <file>                 write <name>_easy10 (v10.0.9), experimental");
     eprintln!("  easyflp-cli clean <file>                          write <name>_clean with hostile bitmaps neutralized");
+    eprintln!("  easyflp-cli presets <file>                        write a .fst for each mixer track with effects");
     eprintln!("  easyflp-cli gui [file]                            launch the graphical app (easyflp)");
 }
 
@@ -85,10 +88,34 @@ fn cmd_convert(path: Option<PathBuf>, target: ops::Target) -> i32 {
             for n in &done.notes {
                 println!("- {n}");
             }
+            if let Some(p) = &done.presets {
+                println!("- {} mixer preset{} in {}", p.count, plural(p.count), p.folder.display());
+            }
             for w in &done.warnings {
                 println!("! {w}");
             }
             0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            1
+        }
+    }
+}
+
+fn cmd_presets(path: Option<PathBuf>) -> i32 {
+    let Some(path) = path else {
+        usage();
+        return 2;
+    };
+    match ops::load(&path).and_then(|l| ops::write_presets(&l, None)) {
+        Ok(Some(p)) => {
+            println!("wrote {} mixer preset{} to {}", p.count, plural(p.count), p.folder.display());
+            0
+        }
+        Ok(None) => {
+            eprintln!("no mixer track with effects");
+            1
         }
         Err(e) => {
             eprintln!("{e}");

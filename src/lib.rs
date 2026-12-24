@@ -8,4 +8,5 @@ pub mod info;
 pub(crate) mod native;
 pub mod ops;
 pub mod package;
+pub mod presets;
 pub(crate) mod wrapper;

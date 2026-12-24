@@ -425,6 +425,22 @@ Before this rule, the *20* target read a *20.99.3000* playlist with a 32-byte re
 
 Every clip record of every version holds 20480 at offset 4. `info::clip_record_size` uses it to find the record width, because a length such as 480 fits 32-, 60- and 80-byte records.
 
+## Mixer presets cut from a project
+
+`src/presets.rs` writes one mixer preset for each mixer track that holds an effect. The shape comes from 218 genuine 21, 24 and 25 presets, the newest one saved by 25.2.1. No genuine 26 preset was at hand, so the 26 shape rests on the 25 one.
+
+| part | content |
+|---|---|
+| `FLhd` | format `0x40`, the project's channel count and PPQ. The channel count of genuine presets differs from file to file; its meaning is unknown |
+| header events | the project's `0xC7`, `0x9F`, `0xA9`, `0x1C`, `0x25`, each only when the project holds it |
+| track | `0x95` colour, `0x2A`, `0x5F` icon, `0xCC` name, as far as the track has them, then `0xEC` |
+| slots | the events from `0xEC` to the last `0x62`, unchanged |
+| `0xE1` | 32 records of the track's strip: ten slot pairs and the 12-pid run. A record the project lacks gets its stock value |
+
+The track's routing (`0xEB`), its input and output (`0x9A`), send levels and automation links are not part of a preset. Targets keep the project's base (`0x2000`, or `0x7000` from 25) and strip number; the program ignores the strip index when it loads a preset. The "current" track is strip 501 from 25.
+
+A converted preset runs through the same target transform as a `.fst` input. A track whose effects the target all drops gets no file. A 10 or 11 project has no `0x62`, so it gives no presets.
+
 ## Hostile bitmaps (BMP palette overflow)
 
 FL 12.5.0.59 to 26.1.7.5654 read a DIB palette with a signed cap. A `biClrUsed` with bit 31 set skips the 256-entry cap. The reader then copies `(biClrUsed * 4) mod 2^32` bytes into a 1 KiB stack buffer. FL 26.2 fixed the compare (`jle` to `jbe`) and zero-extends the length. Source: https://zll.la/posts/fl-rce/ (the write-up credits easyflp research).

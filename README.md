@@ -13,7 +13,8 @@ download `easyflp-setup.exe` from the [Latest Belease](https://github.com/mjkzy/
 1. open easyflp from the start menu
 2. drop a `.flp`, `.fst` preset or a `.zip` project onto the window
 3. pick the target version (**v10**, **v20**, **v21**, **v24**) and click **convert**
-4. malicious .flp data will show a **clean** button to write a safe copy in the same version (conversion cleans it too)
+4. every mixer track with effects is saved as a `.fst` mixer preset, in the folder `<name>_easy_presets`. **export .fst** saves them in the project's own version, to `<name>_presets`
+5. malicious .flp data will show a **clean** button to write a safe copy in the same version (conversion cleans it too)
 
 the converted file is written next to the input project as `<name>_easy.flp` (same for .flp/.zip)
 
@@ -36,6 +37,7 @@ easyflp-cli convert <file.flp|file.fst|file.zip>  write <name>_easy (v20.0.5) ne
 easyflp-cli convert --fl24 <file>                 write <name>_easy24 (v24.2.2) from a v25/v26 save
 easyflp-cli convert --fl21 <file>                 write <name>_easy21 (v21.2.3) from a v24/v25/v26 save
 easyflp-cli convert --fl10 <file>                 write <name>_easy10 (v10.0.9), experimental
+easyflp-cli presets <file>                        write a .fst for each mixer track with effects
 easyflp-cli clean <file>                          write <name>_clean with hostile bitmaps removed
 easyflp-cli gui [file]                            launch the graphical app (easyflp)
 ```

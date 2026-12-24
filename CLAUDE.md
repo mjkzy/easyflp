@@ -18,7 +18,7 @@ Cargo lives at `%USERPROFILE%\.cargo\bin`. The `.bat` and `.sh` scripts add it t
 
 ```bash
 cargo build --release          # both binaries: target/release/easyflp(.exe) (GUI), easyflp-cli(.exe)
-cargo test                     # 54 unit tests in src/convert*.rs, src/native.rs and src/bitmap.rs
+cargo test                     # 55 unit tests in src/convert*.rs, src/native.rs, src/presets.rs and src/bitmap.rs
 cargo test reconciles_wide     # one test by name substring
 cargo test convert::tests::    # the whole module
 build_and_run.bat              # kill the running GUI, build release, relaunch GUI (Windows)
@@ -33,6 +33,7 @@ target/release/easyflp-cli convert <file>        # writes <name>_easy.flp (v20.0
 target/release/easyflp-cli convert --fl24 <file> # writes <name>_easy24.flp (v24.2.2), from a 25+ save
 target/release/easyflp-cli convert --fl21 <file> # writes <name>_easy21.flp (v21.2.3), from a 24+ save
 target/release/easyflp-cli convert --fl10 <file> # writes <name>_easy10.flp (v10.0.9)
+target/release/easyflp-cli presets <file>        # writes <name>_presets/*.fst, one per mixer track with effects
 target/release/easyflp-cli clean <file>          # writes <name>_clean.flp, same version, hostile bitmaps neutralized
 ```
 
@@ -72,6 +73,7 @@ parse -> roundtrip gate -> convert::retarget(src, &FL24 | &FL21) -> convert24 po
 - `src/info.rs` extracts the viewer summary and owns `clip_record_size`, which infers the `0xE9` record width (32/60/80/88) from the claimed major version, the blob length, and the 20480 at offset 4 of every record.
 - `src/package.rs` carries a `.zip` through with only the `.flp` entry replaced. An entry that holds a hostile bitmap is rewritten; every other entry is copied raw.
 - `src/main.rs` starts the GUI (`gui::run`). `src/gui/mod.rs` is the whole mike-ui interface.
+- `src/presets.rs` cuts one mixer preset (`.fst`) out of a project for each mixer track with effects. `ops::write_presets` writes them: `convert_and_write` calls it for the target version, `presets` in the CLI and "export .fst" in the GUI for the source version. See "Mixer presets cut from a project" in `FORMAT.md`.
 - `src/bitmap.rs` finds and neutralizes BMP headers with a negative palette count. `ops::convert_and_write` runs it on every output.
 
 ### Gate lists, delete sets, and where they live
@@ -197,13 +199,15 @@ The rules that are most easy to forget:
 | `project` | A loaded 26.1 project, v20 selected | `MIKE_SCROLL`, `MIKE_CURSOR` |
 | `v10` | v10 selected, with its one-line note | |
 | `hostile` | The red hostile bitmap line and "clean" | |
-| `converted` | "saved x", two amber warnings, "changes (3)" | `-Set "CHANGES=1"` opens the changes |
+| `converted` | "saved x", the presets line, two amber warnings, "changes (3)" | `-Set "CHANGES=1"` opens the changes |
+| `exported` | "saved 3 mixer presets in x_presets" after "export .fst" | |
 | `cleaned` | "saved x_clean.flp" after a clean | |
 | `failed` | A red failure reason under the picker | |
 | `unreadable` | A file that fails the roundtrip gate | |
 | `oldest` | A 10.0.9 file, nothing to convert to | |
 
 - **Standards this app settled on**: one view, two states. Nothing open: a centred block ("drop a project here", ".flp, .fst or .zip", a filled "open file" pill). A file open: the file name as the page title with an outlined "open" pill on the right, the version line, the hostile line if any, then a segmented target picker (only the versions older than the file) and one filled "convert" pill. The result shows in place under the picker: "saved <name>" in green with "show in explorer", warnings in amber, notes behind "changes (n)". No modal, no toast. Then tempo, time signature and playlist facts, then the channel, pattern and mixer effect lists (a sampler shows its kind only, a plugin its plugin name). The format profile and the event histogram are gone from the GUI. The accent (`ACCENT`, pink) is only the "easyflp" name in the bar (16 px bold). The name is a button (`Control::Home`): it fades brighter and gains an accent underline on hover, and a click goes back to the open screen (the user's call, December 2026). Content width is capped at `CONTENT_WIDTH` (860) and centred in the window. The content (not the bar or the scroll bar) grows with the window from the 1020x680 base up to `STAGE_MOST` (1.5x). Group labels ("channels (15)") use `GROUP_LABEL` (ink 0.38), darker than the secondary level (the user's call, December 2026). Window 1020x680, least 720x480 (`window_options`). Load and convert run on threads (`Event::Loaded`, `Event::Wrote`) with a generation check. Ctrl+O opens, Enter converts, Ctrl and the wheel or plus and minus zoom (saved in `appearance.json`). All UI text is lowercase. Counts take the singular for 1 (`count()`). Separators are parentheses and commas.
+- **Mixer preset export** (December 2026): a convert also writes the presets and states it in one line under "saved". An outlined "export .fst" pill beside "convert" writes them in the source version. The pill shows only when a mixer track has effects.
 - **Hostile bitmap alert**: when `LoadedProject::hostile_bitmaps > 0`, a red bold line ("1 hostile bitmap (FL 12.5 to 26.1 palette overflow)") with an outlined "clean" pill sits above the picker. "clean" runs `Target::Clean`. A successful clean hides the line and shows "saved <name>_clean.flp".
 - **The user's directions**: the `ui-harness` skill governs all UI work (November 2026). Keep the all-lowercase theme over the skill's sentence case; singular counts and no dash separators (the user's call, November 2026; sentence case was tried and reverted). A hostile bitmap is detected on load with a clean action (December 2026). Cut AI-sounding text, make the tool fast to open and use, move it onto mike-ui with its harness (the user's call, December 2026, the 1.0.0 update).
 - **Harness gaps**: no light mode (the app has no Settings window, so the scheme is dark unless `appearance.json` says otherwise). File drag hover has no highlight, because the shell gives no hovered-file event. Long channel names are cut with an ellipsis, not a marquee.

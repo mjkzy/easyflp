@@ -270,7 +270,7 @@ fn collect_mixer_params(
     p
 }
 
-fn push_mixer_param(pid: u8, group: u8, tgt: u16, val: i32, out: &mut Vec<u8>) {
+pub(crate) fn push_mixer_param(pid: u8, group: u8, tgt: u16, val: i32, out: &mut Vec<u8>) {
     out.extend_from_slice(&[0, 0, 0, 0, pid, group]);
     out.extend_from_slice(&tgt.to_le_bytes());
     out.extend_from_slice(&val.to_le_bytes());
@@ -329,7 +329,7 @@ fn rebuild_preset_mixer_params(b: &[u8], rebased: &mut usize) -> Vec<u8> {
     out
 }
 
-const STRIP_PID_DEFAULTS: [(u8, i32); 12] = [
+pub(crate) const STRIP_PID_DEFAULTS: [(u8, i32); 12] = [
     (192, 12800),
     (193, 0),
     (194, 0),

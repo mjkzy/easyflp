@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
-use easyflp::{info, ops};
+use easyflp::{info, ops, presets};
 use mike_ui::canvas;
 use mike_ui::clip;
 use mike_ui::color::{accent, amber, green, ink, red, set_accent};
@@ -31,6 +31,8 @@ const STAGE_MOST: f32 = 1.5;
 const TARGETS: [(ops::Target, &str); 4] = [(ops::Target::Fl20, "v20"), (ops::Target::Fl21, "v21"), (ops::Target::Fl24, "v24"), (ops::Target::Fl10, "v10")];
 const FL10_NOTE: &str = "experimental, loses inserts above 99, slots 9 and 10, send levels, clip fades and newer plugin states";
 
+const EXPORT_LABEL: &str = "export .fst";
+
 const REVEAL_LABEL: &str = if cfg!(target_os = "macos") {
     "show in finder"
 } else if cfg!(windows) {
@@ -48,6 +50,7 @@ pub enum Control {
     Open,
     Target(usize),
     Convert,
+    Export,
     Clean,
     Reveal,
     Changes,
@@ -57,6 +60,7 @@ pub enum Control {
 pub enum Event {
     Loaded(u64, Result<ops::LoadedProject, String>),
     Wrote(u64, Result<ops::ConvertDone, String>),
+    Exported(u64, Result<Option<ops::Presets>, String>),
 }
 
 struct Line {
@@ -75,12 +79,13 @@ struct Project {
     targets: Vec<usize>,
     hostile: usize,
     readable: bool,
+    exports: bool,
     facts: Vec<(&'static str, String)>,
     groups: Vec<Group>,
 }
 
 enum Outcome {
-    Saved { name: String, path: PathBuf, cleaned: bool, notes: Vec<String>, warnings: Vec<String> },
+    Saved { name: String, path: PathBuf, presets: Option<String>, cleaned: bool, notes: Vec<String>, warnings: Vec<String> },
     Failed(String),
 }
 
@@ -175,9 +180,14 @@ fn project_from(loaded: &ops::LoadedProject) -> Project {
         targets,
         hostile: loaded.hostile_bitmaps,
         readable: loaded.roundtrip_ok,
+        exports: loaded.roundtrip_ok && !presets::mixer_presets(&loaded.flp).is_empty(),
         facts,
         groups,
     }
+}
+
+fn presets_text(presets: &ops::Presets) -> String {
+    format!("{} in {}", count(presets.count, "mixer preset", "mixer presets"), file_name(&presets.folder))
 }
 
 fn show_in_file_manager(path: &Path) {
@@ -267,6 +277,18 @@ impl Application {
         if project.readable && project.targets.contains(&self.target) {
             self.write(TARGETS[self.target].0);
         }
+    }
+
+    fn export(&mut self) {
+        let Some(loaded) = self.loaded.clone() else { return };
+        if self.working || !self.project.as_ref().is_some_and(|project| project.exports) {
+            return;
+        }
+        self.working = true;
+        let (generation, proxy) = (self.generation, self.proxy.clone());
+        std::thread::spawn(move || {
+            let _ = proxy.send_event(Event::Exported(generation, ops::write_presets(&loaded, None)));
+        });
     }
 
     fn save(&self) {
@@ -404,6 +426,10 @@ impl Application {
         } else if project.targets.is_empty() {
             ui.text.draw(frame, "no older version to convert to", x, y, BODY_TEXT * s, Weight::Regular, ink(SECONDARY), width, Align::Left);
             y += LINE * s + 16.0 * s;
+            if project.exports {
+                ui.pill(frame, x, y, EXPORT_LABEL, Pill::Outlined, !self.working, Control::Export);
+                y += PILL_HEIGHT * s + 16.0 * s;
+            }
         } else {
             let labels: Vec<&str> = project.targets.iter().map(|&index| TARGETS[index].1).collect();
             let selected = project.targets.iter().position(|&index| index == self.target);
@@ -412,7 +438,13 @@ impl Application {
             let targets = project.targets.clone();
             let picker = ui.segmented(frame, x, y, cell, &labels, selected, move |position| Control::Target(targets[position]));
             let label = if self.working { "converting" } else { "convert" };
-            ui.pill(frame, picker.right() + 12.0 * s, y + (row_h - PILL_HEIGHT * s) / 2.0, label, Pill::Filled, !self.working, Control::Convert);
+            let pill_y = y + (row_h - PILL_HEIGHT * s) / 2.0;
+            let convert_x = picker.right() + 12.0 * s;
+            let convert_w = ui.pill_width(label);
+            ui.pill(frame, convert_x, pill_y, label, Pill::Filled, !self.working, Control::Convert);
+            if project.exports {
+                ui.pill(frame, convert_x + convert_w + 8.0 * s, pill_y, EXPORT_LABEL, Pill::Outlined, !self.working, Control::Export);
+            }
             y += row_h + 10.0 * s;
             if TARGETS[self.target].0 == ops::Target::Fl10 {
                 for line in ui.wrap_lines(FL10_NOTE, SECONDARY_TEXT * s, width, Weight::Regular) {
@@ -424,7 +456,7 @@ impl Application {
         }
 
         match &self.outcome {
-            Some(Outcome::Saved { name, cleaned, notes, warnings, .. }) => {
+            Some(Outcome::Saved { name, presets, cleaned, notes, warnings, .. }) => {
                 let line = format!("saved {name}");
                 let reveal_w = ui.pill_width(REVEAL_LABEL);
                 let text_w = ui.text.measure(&line, BODY_TEXT * s, Weight::Bold).min(width - reveal_w - 16.0 * s);
@@ -432,6 +464,13 @@ impl Application {
                 ui.text.draw(frame, &line, x, top, BODY_TEXT * s, Weight::Bold, green(1.0), text_w, Align::Left);
                 ui.pill(frame, x + text_w + 16.0 * s, y, REVEAL_LABEL, Pill::Outlined, true, Control::Reveal);
                 y += PILL_HEIGHT * s + 12.0 * s;
+                if let Some(presets) = presets {
+                    for line in ui.wrap_lines(presets, BODY_TEXT * s, width, Weight::Regular) {
+                        ui.text.draw(frame, &line, x, y, BODY_TEXT * s, Weight::Regular, ink(1.0), width, Align::Left);
+                        y += LINE * s;
+                    }
+                    y += 4.0 * s;
+                }
                 for warning in warnings {
                     for line in ui.wrap_lines(warning, BODY_TEXT * s, width, Weight::Regular) {
                         ui.text.draw(frame, &line, x, y, BODY_TEXT * s, Weight::Regular, amber(1.0), width, Align::Left);
@@ -535,6 +574,7 @@ impl App for Application {
             Control::Open => self.browse(),
             Control::Target(index) => self.target = index,
             Control::Convert => self.convert(),
+            Control::Export => self.export(),
             Control::Clean => self.write(ops::Target::Clean),
             Control::Reveal => {
                 if let Some(Outcome::Saved { path, .. }) = &self.outcome {
@@ -591,11 +631,28 @@ impl App for Application {
                 self.outcome = Some(match result {
                     Ok(done) => Outcome::Saved {
                         name: file_name(&done.out),
+                        presets: done.presets.as_ref().map(presets_text),
                         cleaned: done.target == ops::Target::Clean,
                         path: done.out,
                         notes: done.notes,
                         warnings: done.warnings,
                     },
+                    Err(error) => Outcome::Failed(error),
+                });
+            }
+            Event::Exported(generation, result) if generation == self.generation => {
+                self.working = false;
+                self.changes_open = false;
+                self.outcome = Some(match result {
+                    Ok(Some(presets)) => Outcome::Saved {
+                        name: presets_text(&presets),
+                        path: presets.folder,
+                        presets: None,
+                        cleaned: false,
+                        notes: Vec::new(),
+                        warnings: Vec::new(),
+                    },
+                    Ok(None) => Outcome::Failed("no mixer track with effects".into()),
                     Err(error) => Outcome::Failed(error),
                 });
             }

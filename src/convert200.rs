@@ -273,7 +273,7 @@ pub(crate) fn gross_beat_state_8(b: &[u8]) -> Option<Vec<u8>> {
     Some(nb)
 }
 
-pub(crate) fn plural(n: usize) -> &'static str {
+pub fn plural(n: usize) -> &'static str {
     if n == 1 {
         ""
     } else {

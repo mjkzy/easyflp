@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use crate::{bitmap, convert10, convert200, convert24, flp, info, package};
+use crate::convert::Outcome;
+use crate::{bitmap, convert10, convert200, convert24, flp, info, package, presets};
 
 pub struct LoadedProject {
     pub path: PathBuf,
@@ -58,6 +59,12 @@ pub struct ConvertDone {
     pub out: PathBuf,
     pub notes: Vec<String>,
     pub warnings: Vec<String>,
+    pub presets: Option<Presets>,
+}
+
+pub struct Presets {
+    pub folder: PathBuf,
+    pub count: usize,
 }
 
 pub fn load(path: &Path) -> Result<LoadedProject, String> {
@@ -97,13 +104,7 @@ pub fn convert_and_write(l: &LoadedProject, target: Target) -> Result<ConvertDon
     if !l.roundtrip_ok {
         return Err("file not read byte-exact, conversion off".into());
     }
-    let mut outcome = match target {
-        Target::Fl20 => convert200::to_fl200(&l.flp)?,
-        Target::Fl21 => convert24::to_fl21(&l.flp)?,
-        Target::Fl24 => convert24::to_fl24(&l.flp)?,
-        Target::Fl10 => convert10::to_fl10(&l.flp)?,
-        Target::Clean => unreachable!(),
-    };
+    let mut outcome = convert(&l.flp, target)?;
     let mut neutralized = bitmap::neutralize(&mut outcome.flp);
     let bytes = flp::serialize(&outcome.flp);
     let out = output_path(l, target);
@@ -111,7 +112,55 @@ pub fn convert_and_write(l: &LoadedProject, target: Target) -> Result<ConvertDon
     if neutralized > 0 {
         outcome.warnings.push(format!("{} neutralized", hostile_bitmap_text(neutralized)));
     }
-    Ok(ConvertDone { target, out, notes: outcome.notes, warnings: outcome.warnings })
+    let presets = write_presets(l, Some(target)).unwrap_or_else(|error| {
+        outcome.warnings.push(format!("mixer presets not written: {error}"));
+        None
+    });
+    Ok(ConvertDone { target, out, notes: outcome.notes, warnings: outcome.warnings, presets })
+}
+
+fn convert(src: &flp::Flp, target: Target) -> Result<Outcome, String> {
+    match target {
+        Target::Fl20 => convert200::to_fl200(src),
+        Target::Fl21 => convert24::to_fl21(src),
+        Target::Fl24 => convert24::to_fl24(src),
+        Target::Fl10 => convert10::to_fl10(src),
+        Target::Clean => unreachable!(),
+    }
+}
+
+/* one .fst for each mixer track with effects, in a folder next to the input. no target keeps the
+   version of the source. */
+pub fn write_presets(l: &LoadedProject, target: Option<Target>) -> Result<Option<Presets>, String> {
+    if !l.roundtrip_ok {
+        return Err("file not read byte-exact, export off".into());
+    }
+    let found = presets::mixer_presets(&l.flp);
+    if found.is_empty() {
+        return Ok(None);
+    }
+    let stem = l
+        .path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "project".into());
+    let folder = l.path.with_file_name(format!("{stem}{}_presets", target.map_or("", Target::suffix)));
+    let mut count = 0;
+    for preset in found {
+        let mut out = match target {
+            Some(target) => convert(&preset.flp, target)?.flp,
+            None => preset.flp,
+        };
+        /* a target can drop every effect of a track, so nothing is left to save */
+        if info::extract(&out).effects.is_empty() {
+            continue;
+        }
+        bitmap::neutralize(&mut out);
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        std::fs::write(folder.join(&preset.file_name), flp::serialize(&out)).map_err(|e| e.to_string())?;
+        count += 1;
+    }
+    Ok((count > 0).then_some(Presets { folder, count }))
 }
 
 pub fn hostile_bitmap_text(n: usize) -> String {
@@ -162,5 +211,5 @@ pub fn clean_and_write(l: &LoadedProject) -> Result<ConvertDone, String> {
     } else {
         "no hostile bitmaps, file copied unchanged".to_string()
     }];
-    Ok(ConvertDone { target: Target::Clean, out, notes, warnings: Vec::new() })
+    Ok(ConvertDone { target: Target::Clean, out, notes, warnings: Vec::new(), presets: None })
 }
